@@ -1,10 +1,15 @@
 CYD Desk Command Deck (esp32-cyd-muse-deck)
 Copyright (c) 2026 Ben Moore (MSSecCSA)
 
-This repository is a derivative work based on the Meta Muse Gadget SDK:
+This repository is a trimmed derivative work based on the Meta Muse Gadget SDK:
   https://github.com/facebookincubator/muse-gadget-sdk
   Copyright (c) Meta Platforms, Inc. and affiliates.
   Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Unessential non-ESP32 platform directories (android, ios, linux, zephyr,
+web-flasher, avatar_pixel, skills, esp32/tests, esp32/simulator, esp32/tools,
+esp32/docs, esp32/components_mosaico, and non-CYD device configs) have been
+removed to keep this repository focused on the ESP32-2432S028R CYD target.
 
 ===============================================================================
 MODIFIED UPSTREAM FILES (Apache License 2.0, Section 4(b))
@@ -12,10 +17,11 @@ MODIFIED UPSTREAM FILES (Apache License 2.0, Section 4(b))
 
 The following files from facebookincubator/muse-gadget-sdk were modified to
 add the ESP32-2432S028R ("Cheap Yellow Display" / CYD) Desk Command Deck board
-target, low-RAM Noise session support for no-PSRAM ESP32, and serial console
-integration:
+target, low-RAM Noise session support for no-PSRAM ESP32, documentation, and
+serial console integration:
 
   - .gitignore
+  - CONTRIBUTING.md
   - README.md
   - esp32/main/CMakeLists.txt
   - esp32/main/Kconfig.projbuild
@@ -29,12 +35,18 @@ Each modified file also carries a prominent change notice near its header.
 ADDED DERIVATIVE WORK FILES
 ===============================================================================
 
-  - CYD_DECK.md
   - NOTICE
+  - ONBOARDING.md
+  - docs/images/hero-banner.svg
+  - docs/images/wiring-diagram.svg
+  - .github/ISSUE_TEMPLATE/bug_report.md
+  - .github/ISSUE_TEMPLATE/feature_request.md
+  - .github/PULL_REQUEST_TEMPLATE.md
   - esp32/devices/guides/cyd-deck.md
   - esp32/devices/sdkconfig.esp32-cyd-deck
   - esp32/main/boards/cyd-deck/*
   - tools/cyd_cli.py
+  - tools/setup_cyd.py
   - tools/build_and_flash.ps1
   - tools/flash.ps1
 
@@ -43,13 +55,13 @@ UPSTREAM THIRD-PARTY LICENSES & EXCLUSIONS
 ===============================================================================
 
 All upstream copyright, patent, trademark, and third-party attribution notices
-from facebookincubator/muse-gadget-sdk are retained intact. See:
+pertaining to retained files from facebookincubator/muse-gadget-sdk are kept
+intact. See:
 
-  - README.md ("License" section — full third-party license table)
+  - README.md ("License & Attribution" section — retained third-party table)
   - esp32/devices/licenses/
   - esp32/licenses/
   - esp32/components/muse_wakeword/models/ATTRIBUTION.md
-  - web-flasher/vendor/esp-web-tools/THIRD_PARTY_LICENSES.md
 
 In addition, the CYD Desk Command Deck firmware links against Espressif ESP-IDF
 components (Apache-2.0 and respective component licenses) and uses the ESP32

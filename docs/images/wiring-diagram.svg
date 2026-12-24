@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430" role="img" aria-label="CYD Audio Expansion Wiring Diagram">
+  <defs>
+    <linearGradient id="wbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="cydYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1120" height="430" rx="18" fill="url(#wbg)" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="800">CYD Hardware Expansion Wiring — Speaker &amp; INMP441 I2S Mic</text>
+  <text x="36" y="66" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="13">Follow PCB silkscreen labels on CN1 / P3 — pigtail wire colors vary by supplier. Leave P3 GPIO21 (LCD backlight) disconnected.</text>
+
+  <!-- Left: CYD Rear PCB Box -->
+  <g transform="translate(36, 94)">
+    <rect x="0" y="0" width="380" height="296" rx="14" fill="url(#cydYellow)" stroke="#a16207" stroke-width="2"/>
+    <text x="190" y="30" text-anchor="middle" fill="#1e293b" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="800">ESP32-2432S028R (CYD Rear)</text>
+    <text x="190" y="48" text-anchor="middle" fill="#422006" font-family="Consolas, monospace" font-size="11">ESP32-D0WD-V3 · ILI9341 · XPT2046 · VSPI SD</text>
+
+    <!-- SPK 2-pin Header -->
+    <rect x="200" y="68" width="164" height="58" rx="8" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+    <text x="214" y="88" fill="#facc15" font-family="Consolas, monospace" font-size="12" font-weight="700">SPK (2-pin PH1.25)</text>
+    <text x="214" y="106" fill="#e2e8f0" font-family="Consolas, monospace" font-size="11">SC8002B Amp (DAC GPIO26)</text>
+    <circle cx="354" cy="90" r="4.5" fill="#ef4444"/>
+    <circle cx="354" cy="108" r="4.5" fill="#111827" stroke="#94a3b8" stroke-width="1.5"/>
+
+    <!-- CN1 4-pin Header -->
+    <rect x="200" y="140" width="164" height="90" rx="8" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+    <text x="214" y="159" fill="#38bdf8" font-family="Consolas, monospace" font-size="12" font-weight="700">CN1 (4-pin JST 1.25)</text>
+    <text x="214" y="177" fill="#fca5a5" font-family="Consolas, monospace" font-size="11">3.3V   (VCC)</text>
+    <text x="214" y="193" fill="#cbd5e1" font-family="Consolas, monospace" font-size="11">GND    (Common)</text>
+    <text x="214" y="209" fill="#67e8f9" font-family="Consolas, monospace" font-size="11">GPIO27 (I2S1 SCK)</text>
+    <text x="214" y="225" fill="#c084fc" font-family="Consolas, monospace" font-size="11">GPIO22 (I2S1 WS)</text>
+    <circle cx="354" cy="173" r="4" fill="#ef4444"/>
+    <circle cx="354" cy="189" r="4" fill="#64748b"/>
+    <circle cx="354" cy="205" r="4" fill="#22d3ee"/>
+    <circle cx="354" cy="221" r="4" fill="#a855f7"/>
+
+    <!-- P3 4-pin Header -->
+    <rect x="200" y="242" width="164" height="44" rx="8" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+    <text x="214" y="260" fill="#34d399" font-family="Consolas, monospace" font-size="12" font-weight="700">P3 (4-pin JST 1.25)</text>
+    <text x="214" y="277" fill="#6ee7b7" font-family="Consolas, monospace" font-size="11">GPIO35 (I2S1 SD)</text>
+    <circle cx="354" cy="273" r="4" fill="#22c55e"/>
+
+    <!-- Built-in Callouts on Left Half of PCB -->
+    <rect x="18" y="68" width="166" height="62" rx="8" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="28" y="88" fill="#1e293b" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">MicroSD Slot (VSPI)</text>
+    <text x="28" y="105" fill="#422006" font-family="Consolas, monospace" font-size="10.5">CLK18 MOSI23 MISO19</text>
+    <text x="28" y="120" fill="#422006" font-family="Consolas, monospace" font-size="10.5">CS5 · FAT32 /sdcard</text>
+
+    <rect x="18" y="142" width="166" height="62" rx="8" fill="#fef08a" stroke="#ca8a04" stroke-width="1.5"/>
+    <text x="28" y="162" fill="#1e293b" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">RGB Halo + Front LDR</text>
+    <text x="28" y="179" fill="#422006" font-family="Consolas, monospace" font-size="10.5">RGB: R=4 G=16 B=17</text>
+    <text x="28" y="194" fill="#422006" font-family="Consolas, monospace" font-size="10.5">LDR: GPIO34 (ADC1)</text>
+
+    <rect x="18" y="216" width="166" height="70" rx="8" fill="#7f1d1d" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="28" y="236" fill="#fecaca" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700">DO NOT WIRE ON P3:</text>
+    <text x="28" y="253" fill="#ffffff" font-family="Consolas, monospace" font-size="10.5">GPIO21 = LCD Backlight</text>
+    <text x="28" y="269" fill="#fca5a5" font-family="Consolas, monospace" font-size="10">Leave floating / taped</text>
+  </g>
+
+  <!-- Wires -->
+  <g fill="none" stroke-width="3" stroke-linecap="round">
+    <!-- Speaker Wires -->
+    <path d="M390 184 C490 184, 520 140, 660 140" stroke="#ef4444"/>
+    <path d="M390 202 C490 202, 520 164, 660 164" stroke="#94a3b8"/>
+
+    <!-- INMP441 Wires -->
+    <path d="M390 267 C500 267, 520 264, 660 264" stroke="#ef4444"/>
+    <path d="M390 283 C500 283, 520 288, 660 288" stroke="#94a3b8"/>
+    <path d="M560 288 C590 288, 595 312, 660 312" stroke="#94a3b8" stroke-dasharray="5,4"/>
+    <path d="M390 299 C500 299, 520 336, 660 336" stroke="#22d3ee"/>
+    <path d="M390 315 C500 315, 520 360, 660 360" stroke="#a855f7"/>
+    <path d="M390 367 C510 367, 530 384, 660 384" stroke="#22c55e"/>
+  </g>
+
+  <!-- Wire Labels -->
+  <g font-family="Consolas, monospace" font-size="11" font-weight="700">
+    <text x="515" y="134" fill="#fca5a5">SPK+ / SPK- (Plug-and-Play)</text>
+    <text x="540" y="258" fill="#fca5a5">3.3V</text>
+    <text x="540" y="281" fill="#cbd5e1">GND + L/R tie</text>
+    <text x="540" y="330" fill="#67e8f9">SCK (GPIO27)</text>
+    <text x="540" y="354" fill="#d8b4fe">WS (GPIO22)</text>
+    <text x="540" y="378" fill="#86efac">SD (GPIO35)</text>
+  </g>
+
+  <!-- Right Top: Waveshare 2030 Speaker -->
+  <g transform="translate(660, 96)">
+    <rect x="0" y="0" width="420" height="106" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+    <text x="20" y="28" fill="#38bdf8" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800">Waveshare 2030 Cavity Speaker (Type B)</text>
+    <text x="20" y="48" fill="#cbd5e1" font-family="Consolas, monospace" font-size="12">8 Ohm · 2W · 2-Pin PH1.25 Connector (~$8)</text>
+    <circle cx="0" cy="44" r="5" fill="#ef4444"/>
+    <circle cx="0" cy="68" r="5" fill="#94a3b8"/>
+    <text x="20" y="74" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">Direct plug-in to CYD SPK header — no soldering needed.</text>
+    <text x="20" y="92" fill="#7dd3fc" font-family="Segoe UI, Arial, sans-serif" font-size="12">Powers notification chimes, focus alarms &amp; SD WAV playback.</text>
+  </g>
+
+  <!-- Right Bottom: INMP441 I2S MEMS Mic -->
+  <g transform="translate(660, 224)">
+    <rect x="0" y="0" width="420" height="178" rx="14" fill="#1e293b" stroke="#a855f7" stroke-width="2"/>
+    <text x="20" y="26" fill="#c084fc" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800">INMP441 Omnidirectional I2S MEMS Mic</text>
+    <text x="20" y="44" fill="#cbd5e1" font-family="Consolas, monospace" font-size="11.5">16 kHz Mono · I2S_NUM_1 · 4-Pin JST MX 1.25mm (~$7)</text>
+
+    <circle cx="0" cy="40" r="4.5" fill="#ef4444"/>
+    <text x="16" y="44" fill="#fca5a5" font-family="Consolas, monospace" font-size="11.5" font-weight="700" dx="290">VDD ← 3.3V</text>
+
+    <circle cx="0" cy="64" r="4.5" fill="#94a3b8"/>
+    <text x="20" y="68" fill="#e2e8f0" font-family="Consolas, monospace" font-size="12">GND   ← CN1 GND</text>
+
+    <circle cx="0" cy="88" r="4.5" fill="#94a3b8"/>
+    <text x="20" y="92" fill="#cbd5e1" font-family="Consolas, monospace" font-size="12">L/R   ← Tie to GND (Left channel)</text>
+
+    <circle cx="0" cy="112" r="4.5" fill="#22d3ee"/>
+    <text x="20" y="116" fill="#67e8f9" font-family="Consolas, monospace" font-size="12">SCK   ← CN1 GPIO27 (Bit Clock)</text>
+
+    <circle cx="0" cy="136" r="4.5" fill="#a855f7"/>
+    <text x="20" y="140" fill="#d8b4fe" font-family="Consolas, monospace" font-size="12">WS    ← CN1 GPIO22 (Word Select)</text>
+
+    <circle cx="0" cy="160" r="4.5" fill="#22c55e"/>
+    <text x="20" y="164" fill="#86efac" font-family="Consolas, monospace" font-size="12">SD    ← P3  GPIO35 (Serial Data In)</text>
+  </g>
+</svg>

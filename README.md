@@ -1,5 +1,6 @@
 <!--
-Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) Meta Platforms, Inc. and affiliates. (Upstream Muse Gadget SDK)
+Copyright (c) 2026 Ben Moore (MSSecCSA) (CYD Desk Command Deck derivative work)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -13,146 +14,231 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-Modified 2026 by Ben Moore (MSSecCSA): added CYD Desk Command Deck callout below;
-all upstream documentation, Gadget SDK Terms links, and third-party license
-attributions remain intact.
+Modified 2026 by Ben Moore (MSSecCSA): replaced upstream multi-platform README
+with CYD Desk Command Deck documentation while retaining Meta Muse SDK
+attribution, Gadget SDK Terms links, and third-party license attributions.
 -->
 
-> **CYD Desk Command Deck Fork (`esp32-cyd-muse-deck`):** This repository is a derivative work based on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk) adding full ESP32-2432S028R ("Cheap Yellow Display") firmware, live Muse avatar + 6-pose auto-switching, Home Assistant MQTT Auto-Discovery, and USB CLI tools.
-> See [**`CYD_DECK.md`**](CYD_DECK.md) for setup/hardware docs and [**`NOTICE`**](NOTICE) for full derivative attribution and trademark notices.
-
-# Muse Gadgets
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/images/muse-gadgets-dark.png">
-    <img src=".github/images/muse-gadgets-light.png" width="900" alt="Muse gadgets: a Waveshare round AMOLED, an M5Stack StickS3, Muse Home Link, a Raspberry Pi and a Seeed reTerminal e-ink display">
-  </picture>
+  <img src="docs/images/hero-banner.svg" alt="CYD Desk Command Deck — Meta Muse AI Companion on ESP32-2432S028R" width="100%" />
 </p>
 
-Muse gadgets are open source devices you build yourself. Program an
-off-the-shelf ESP32 board or set up a Raspberry Pi with our device SDKs, then
-connect Muse to your displays, buttons, sensors, actuators, and whatever else
-you've got lying on your workbench.
+<p align="center">
+  <img src="https://img.shields.io/badge/Hardware-ESP32--2432S028R%20(CYD)-facc15?style=for-the-badge&logo=espressif&logoColor=000" alt="ESP32-2432S028R CYD" />
+  <img src="https://img.shields.io/badge/ESP--IDF-v6.0.3-0ea5e9?style=for-the-badge&logo=espressif&logoColor=fff" alt="ESP-IDF v6.0.3" />
+  <img src="https://img.shields.io/badge/Meta-Muse%20Gadget%20SDK-8b5cf6?style=for-the-badge" alt="Meta Muse Gadget SDK" />
+  <img src="https://img.shields.io/badge/Home%20Assistant-MQTT%20Discovery-10b981?style=for-the-badge&logo=homeassistant&logoColor=fff" alt="Home Assistant MQTT" />
+  <img src="https://img.shields.io/badge/PSRAM-Not%20Required-22c55e?style=for-the-badge" alt="No PSRAM Required" />
+  <img src="https://img.shields.io/badge/License-Apache--2.0-64748b?style=for-the-badge" alt="Apache-2.0 License" />
+</p>
 
-We open sourced the SDKs and firmware here. It's built by hackers, for hackers,
-just for fun. Side effects of tinkering may include bricked boards, voided
-warranties, brownouts, or bankruptcies. Proceed at your own risk!
+<p align="center">
+  <a href="#-why-this-project">Features</a> •
+  <a href="#-system-architecture">Architecture</a> •
+  <a href="#-hardware--recommended-add-ons">Hardware &amp; Add-Ons</a> •
+  <a href="#-5-minute-onboarding">Onboarding</a> •
+  <a href="#-contributing--community">Contributing</a> •
+  <a href="#-license--attribution">License &amp; Attribution</a>
+</p>
 
-| | |
+---
+
+## ✨ Why This Project?
+
+Most **$12 ESP32-2432S028R ("Cheap Yellow Display" / CYD)** projects barely scratch the surface of the board. **CYD Desk Command Deck** pushes every onboard peripheral — TFT display, resistive touchscreen, microSD slot, rear RGB LED halo, ambient light sensor, onboard speaker amplifier, and expansion headers — to its limit on a **zero-PSRAM ESP32** (~73 KB internal SRAM / ~47 KB DMA free while connected!).
+
+Built on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk), it turns a CYD into an always-on **AI Desk Companion, Smart Home Controller, and Interactive Touch Deck**.
+
+| Capability | What It Does on Your Desk |
 |---|---|
-| [**ESP32 Device SDK**](esp32) | Connect your ESP32 board to Muse through our open source SDK. Throw in a screen to show images, add audio in and out, or wire up other sensors. |
-| [**Linux Device SDK**](linux) | Turn that spare Raspberry Pi or Linux box into a Muse gadget. Hack in your own commands to let Muse handle sysadmin chores or your Home Assistant setup. |
-| [**Zephyr Device SDK**](zephyr) | A push-to-talk Bluetooth gadget for the Seeed XIAO nRF54L15 Sense: hold the button and talk to Muse, even offline. Built for that board; other Zephyr boards with a button and a microphone need a port. |
-| [**Muse Gadgets Test**](android/musegadgetstest) ([iPhone](ios/musegadgetstest)) | Stream your phone's camera, or a clip, to an ESP32 gadget's screen over Wi-Fi: H.264 or VP8 decoded on the board, 30 fps on the round 466 px boards. [`protocols/VIDEO.md`](protocols/VIDEO.md) explains how. |
+| 🤖 **Live 6-Pose Muse Avatar** | Streams your Muse agent's 256×256 still portrait straight to `/sdcard` (0 B permanent SRAM) and auto-switches across **6 dynamic poses** (`idle`, `waking`, `working`, `making_something`, `waiting_for_subagents`, `milestone_level_up`). Polls `updated_ms` every 30 min so outfit updates refresh automatically! |
+| 🏠 **Home Assistant MQTT Auto-Discovery** | Zero-dependency pure-lwIP MQTT 3.1.1 client (allocated on demand) that auto-discovers **11 native HA entities** (RGB Halo, Backlight, Auto-Brightness, Ambient Light %, Screen View, Avatar Pose, Chime, Avatar Sync, Wi-Fi RSSI, Free Memory, Muse Status) + custom `ha:` touch triggers! |
+| 🎛️ **4-Tab Touch Command Deck** | **`DECK`** (6 customizable macro tiles + push-to-talk + full-screen reply reader), **`CARD`** (320×240 JPEGs, rich notifications, Pomodoro/Focus Timer, offline SD gallery), **`DRAW`** (touch sketchpad uploaded directly to your Muse VM), and **`SYS`** (telemetry, 3-point touch calibration, clock, RGB/audio tests). |
+| 💾 **USB-Accessible MicroSD Vault** | Supports FAT32 cards up to 512 GB (`LX512` tested) with in-place FAT32 formatting, bidirectional Muse VM file sync, and direct USB file/image pushing via `tools/cyd_cli.py` — **never pull the SD card again**. |
+| 💡 **Smart Lighting & Display Polish** | Flicker-free HUD rail, NVS-persisted `BGR`/`RGB` + rotation + 3-point auto-axis touch calibration, rear RGB mood halo, and LCD edge-bleed-compensated front LDR (`0 dB` ADC curve) for smooth auto-dimming. |
+| 🔊 **Plug-In Speaker & Voice Notes** | Onboard `SC8002B` amp (`GPIO26`) for chimes & SD WAV playback + independent `I2S_NUM_1` bus (`CN1`+`P3`) for an **INMP441 MEMS microphone** with live VU meter and push-to-talk voice prompts. |
 
-Before you flash or pair a gadget, get an
-[SDK token](https://gadgets.muse.ai/settings/sdk-tokens) and review the
-[Gadget SDK Terms](https://gadgets.muse.ai/sdk-terms). Every gadget needs a
-token to pair.
+---
 
-To install supported prebuilt ESP32 firmware without setting up ESP-IDF, use
-the [Muse Gadget Web Flasher](https://facebookincubator.github.io/muse-gadget-sdk/)
-in Chrome or Edge on a desktop computer.
+## 🧭 System Architecture
 
-ESP32 and Linux gadgets pair with the Muse app on iOS and Android, via
-Settings > Devices. Turn on **Allow community devices** there first (under
-Developer mode), then look for devices prefixed with "MuseGadget".
+```mermaid
+flowchart LR
+    subgraph CYD["ESP32-2432S028R (Zero PSRAM · ~47 KB Free DMA)"]
+        UI["4-Tab Touch UI + Avatar HUD<br/>ILI9341 DMA + XPT2046"]
+        SD["MicroSD Vault (/sdcard)<br/>avatar.jpg · 6 poses · deck.json"]
+        SNS["Peripherals<br/>LDR · RGB Halo · DAC Spk · I2S Mic"]
+        NET["Noise / WebSocket Client<br/>+ On-Demand lwIP MQTT 3.1.1"]
+        UI <--> SD
+        UI <--> SNS
+        UI <--> NET
+    end
 
-The Zephyr gadget, and ESP32 boards with musegadgets BLE audio turned on,
-talk to the Muse app over the BLE protocol in [`protocols/`](protocols).
-[`xplat/`](xplat) holds C kept in one copy for the SDKs to share: the codecs
-and the device session library that the ESP32 and Zephyr SDKs build, and the
-Link setup and RNG libraries for gadget SDKs without their own.
-Each SDK directory has a `README.md` to get started and an `AGENTS.md` for coding
-agents like [Muse Code](https://developer.meta.com/ai/lp/muse-code/).
-[`protocols/DEVICE.md`](protocols/DEVICE.md) says how a gadget describes itself
-to Muse, and [`protocols/ERROR_REPORT.md`](protocols/ERROR_REPORT.md) what it
-tells Muse after a crash.
+    MUSE["Meta Muse AI Cloud<br/>Agent Chat · Identity · Tools · VM Files"]
+    HA["Home Assistant + MQTT Broker<br/>11 Auto-Discovered Entities + Triggers"]
+    PC["Host PC (USB Serial CLI)<br/>setup_cyd.py · cyd_cli.py · ffmpeg"]
 
-For battery-input power profiling, see the [porting recipe](esp32/docs/power/README.md).
-The opt-in diagnostic core is board-neutral; boards supply its hooks and state
-matrices, and [power_sweep.py](esp32/tools/power/power_sweep.py) drives the
-USB-free sweep. The isolated diagnostic does not pair or need an SDK token;
-fixture safety and explicit hardware authorization still come first, as the
-[PPK2 rules](esp32/docs/power/ppk2.md) describe.
+    NET <== "Encrypted Noise/WS" ==> MUSE
+    NET <== "Local LAN TCP :1883" ==> HA
+    CYD <== "115200 Serial / 460800 Flash" ==> PC
+```
 
-## Community
+---
 
-Meet other hackers who are building and customizing Muse gadgets in our
-community [Discord](https://discord.gg/3bhjCkZdd6). Get inspired, support each
-other, and share what you make.
+## 📱 On-Device Views & Touch UI
 
-## License
+| View | Purpose | Highlights |
+|---|---|---|
+| **Avatar Companion** | Default desk view | Full-height `240×240` cover-cropped live Muse portrait/pose on the left + flicker-free time, pose switcher, and quick-jump rail on the right |
+| **`DECK` Tab** | Macro launcher & chat | Live Muse reply banner (tap for full-screen reader) + 6 JSON-configurable touch tiles (`/sdcard/cyd/deck.json`) + `HOLD TALK` push-to-talk |
+| **`CARD` Tab** | Visuals & focus | Muse-pushed `320×240` JPEGs, color-coded notification cards, Focus/Pomodoro countdown timer, and offline `/sdcard/cyd/images/` gallery |
+| **`DRAW` Tab** | Sketch to Muse | Lazy-allocated `300×140` sketchpad — saves `/sdcard/cyd/sketch.bmp`, uploads to your Muse VM, and asks your agent to interpret your drawing |
+| **`SYS` Tab** | Controls & diagnostics | Live heap/DMA, microSD free space, LDR light bar, `BEEP` & `MIC` tests, `ROT 180`, `INVERT`, `CLOCK`, `AVATAR`, and 3-point `CALIB` wizard |
+| **Ambient Clock HUD** | Minimal nightstand/desk clock | Large high-contrast time & date with auto-dimming backlight and tap-to-wake |
 
-Muse Gadgets is licensed under the Apache License, Version 2.0, found in
-[`LICENSE`](LICENSE), except for these third-party files, which keep their
-upstream licenses:
+---
+
+## 🛠️ Hardware & Recommended Add-Ons
+
+### Core Setup (Works Out of the Box!)
+You only need the CYD board, a USB data cable, and a microSD card to get the full touchscreen UI, live 6-pose Muse avatar, rear RGB halo, ambient light auto-dimming, and Home Assistant MQTT integration.
+
+### Recommended Expansion Add-Ons (~$23 Total)
+
+Unlock **push-to-talk voice notes**, **notification chimes**, **Focus Timer alarms**, and **SD WAV playback** with three inexpensive, verified parts:
+
+| Add-On Part | Spec / Connector | Approx. Cost | What It Unlocks |
+|---|---|---|---|
+| **ESP32-2432S028R ("CYD")** | 2.8" ILI9341 + XPT2046 + CH340 + MicroSD | ~$12–$15 | Core desk deck (no PSRAM needed) |
+| **MicroSD Card** | FAT32, 4 GB–512 GB | ~$5–$10 | Avatar cache, 6 poses, custom `deck.json`, offline gallery & WAVs |
+| **Waveshare 2030 Cavity Speaker (Type B)** | 8Ω 2W, **2-pin PH1.25** connector | ~$8 | **Plug-and-play** into CYD `SPK` header (no soldering!) — chimes, alarms, WAVs |
+| **INMP441 MEMS Microphone Module** | Omnidirectional I2S (pre-soldered header) | ~$7 | `HOLD TALK` voice notes to Muse + live VU meter on `I2S_NUM_1` |
+| **JST MX 1.25mm 4-Pin Pigtail Set** | 26 AWG micro connectors (`CN1` & `P3`) | ~$8 | Clean, removable plug-in wiring for the INMP441 mic without soldering to the CYD PCB |
+
+<p align="center">
+  <img src="docs/images/wiring-diagram.svg" alt="CYD Speaker and INMP441 I2S Microphone Wiring Diagram" width="100%" />
+</p>
+
+<details>
+<summary><strong>📋 Complete CYD GPIO Pinout Reference (Click to Expand)</strong></summary>
+
+| Peripheral | Bus / Driver | Pins | Notes |
+|---|---|---|---|
+| **2.8" 320×240 ILI9341 TFT** | `SPI2_HOST` (40 MHz DMA) | `SCK=14, MOSI=13, MISO=12, CS=15, DC=2` | 8-line DMA stripe buffer (5 KB), BGR/rot/invert in NVS |
+| **LCD Backlight PWM** | `LEDC0` (5 kHz) | `GPIO21` | **Do not wire on `P3`** — drives backlight |
+| **XPT2046 Resistive Touch** | Bit-bang SPI | `CLK=25, MOSI=32, MISO=39, CS=33, IRQ=36` | 3-point auto-axis calibration stored in NVS |
+| **MicroSD Card Vault** | `SPI3_HOST` (VSPI 16 MHz) | `SCK=18, MOSI=23, MISO=19, CS=5` | FAT32 mounted at `/sdcard` |
+| **Rear RGB LED Halo** | `LEDC1` (active-low PWM) | `R=4, G=16, B=17` | Link status, Muse `led.set`, and HA MQTT light entity |
+| **Front Ambient LDR** | `ADC1_CH6` (`0 dB` atten) | `GPIO34` | LCD edge-bleed compensated (`0..1050 → 100%..0%`) |
+| **Onboard Speaker Amp (`SC8002B`)** | `DAC CH1` | `GPIO26` → `SPK` 2-pin PH1.25 | Direct Waveshare 2030 plug-in |
+| **INMP441 I2S MEMS Mic** | `I2S_NUM_1` (16 kHz mono) | `SCK=27 (CN1), WS=22 (CN1), SD=35 (P3)` | Tie mic `L/R` to `GND` (`CN1`) |
+| **BOOT Button** | GPIO | `GPIO0` | Tap to confirm pairing; hold 5 s to reset Wi-Fi & pairing |
+
+</details>
+
+### 💡 Ideas to Expand Even Further
+- **3D-Printed Desk Stand / Enclosure** — Print an angled CYD stand with a rear diffuser window to bounce the RGB LED halo onto your wall and a cutout for the Waveshare cavity speaker.
+- **Custom Home Assistant Deck Buttons** — Prefix any tile prompt in `/sdcard/cyd/deck.json` with `ha:` (e.g. `"ha:office_lights_toggle"`) to fire instant MQTT triggers on `cyd/<id>/button`.
+- **Daily Hands-Free Pose Refresh** — Schedule `tools/cyd_cli.py sync-poses` in Task Scheduler or `cron` (~1.2 s no-op check when unchanged; auto-extracts whenever your Muse changes outfits).
+
+---
+
+## 🚀 5-Minute Onboarding
+
+> [!IMPORTANT]
+> Before flashing or pairing, grab a Muse **SDK Token** (`mgst_...`) from [gadgets.muse.ai/settings/sdk-tokens](https://gadgets.muse.ai/settings/sdk-tokens) and review Meta's [Gadget SDK Terms](https://gadgets.muse.ai/sdk-terms).
+
+1. **Build & Flash** (full guide for Windows/WSL2, Linux & macOS in [**`ONBOARDING.md`**](ONBOARDING.md)):
+   ```powershell
+   git clone https://github.com/MSSecCSA/esp32-cyd-muse-deck.git
+   cd esp32-cyd-muse-deck
+
+   # First-time flash (460800 baud for CH340 reliability!)
+   .\tools\build_and_flash.ps1 -Port COM3 -FullFlash
+   ```
+2. **Run the Guided Interactive Onboarding Wizard:**
+   ```powershell
+   uv run --with pyserial python .\tools\setup_cyd.py
+   ```
+   The wizard checks telemetry & microSD (with optional in-place FAT32 format), enables `BGR` colors, sets your timezone, launches 3-point touch calibration, injects your Muse SDK token, walks through Muse app pairing, syncs all 6 avatar poses, and optionally configures Home Assistant MQTT Auto-Discovery!
+
+<details>
+<summary><strong>⌨️ Daily USB CLI Cheat Sheet (`tools/cyd_cli.py`)</strong></summary>
+
+```powershell
+# Quick ~1s revision diff check (only refreshes portrait & 6 poses if updated_ms changed)
+uv run --with pyserial python .\tools\cyd_cli.py sync-poses
+
+# Force re-extract all 6 poses
+uv run --with pyserial python .\tools\cyd_cli.py sync-poses --force
+
+# Switch avatar / pose / clock / tab
+uv run --with pyserial python .\tools\cyd_cli.py avatar show
+uv run --with pyserial python .\tools\cyd_cli.py pose auto
+uv run --with pyserial python .\tools\cyd_cli.py clock 1
+
+# Home Assistant MQTT setup (saved in NVS)
+uv run --with pyserial python .\tools\cyd_cli.py mqtt --host 192.168.1.50 --port 1883 --user ha --password SECRET
+
+# Push files or convert & display any PNG/JPG over USB (no card removal!)
+uv run --with pyserial python .\tools\cyd_cli.py sd-push my_deck.json cyd/deck.json
+uv run --with pyserial --with pillow python .\tools\cyd_cli.py jpg-push photo.png cyd/images/photo.jpg --show
+
+# Diagnostics & self-test
+uv run --with pyserial python .\tools\cyd_cli.py info
+uv run --with pyserial python .\tools\cyd_cli.py selftest
+uv run --with pyserial python .\tools\cyd_cli.py monitor
+```
+
+</details>
+
+---
+
+## 🤝 Contributing & Community
+
+Have a Cheap Yellow Display sitting in a parts bin? **Contributions, ideas, bug reports, Change Requests (CRs), and hardware mods are warmly welcomed!**
+
+Whether you want to fix a bug, add support for another CYD revision (like the dual-USB `2432S028R` / `ST7789` or 3.5" `3248S035` panels), design a new UI widget, share a 3D-printed enclosure, or suggest a Home Assistant automation — jump right in:
+
+- 🐛 **Found a bug or board quirk?** [Open a Bug Report](../../issues/new?template=bug_report.md) with your board revision and `cyd_cli.py info` output.
+- 💡 **Have an idea, hardware add-on, or feature suggestion?** [Submit a Feature Request](../../issues/new?template=feature_request.md) — even rough ideas help shape the roadmap!
+- 🔧 **Ready to submit a Pull Request / Change Request (CR)?** Read [**`CONTRIBUTING.md`**](CONTRIBUTING.md) for our no-PSRAM DMA memory guidelines, testing checklist, and Apache-2.0 contribution terms.
+- 🎨 **Built a cool `deck.json` layout, HA dashboard, or 3D-printed stand?** Open an issue or PR to showcase it!
+
+> **Keeping up with Meta's upstream SDK:** This repo retains the full upstream git history (`upstream` → `facebookincubator/muse-gadget-sdk`). To pull upstream ESP32 SDK updates:
+> ```bash
+> git fetch upstream && git merge upstream/main
+> ```
+
+---
+
+## 📄 License & Attribution
+
+- **License:** Licensed under the **Apache License, Version 2.0** — see [`LICENSE`](LICENSE).
+- **Upstream Work:** Derivative work based on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk) (`Copyright (c) Meta Platforms, Inc. and affiliates.`). See [**`NOTICE`**](NOTICE) for the complete list of modified upstream files (Apache-2.0 Section 4(b)), added CYD files, and notices.
+- **Muse Gadget SDK Terms:** Pairing and use of Muse SDK tokens are governed by Meta's [Gadget SDK Terms](https://gadgets.muse.ai/sdk-terms).
+- **Trademarks (Apache-2.0 Section 6):** "Meta" and "Muse" are trademarks of Meta Platforms, Inc. This project is an independent community hardware customization and is not affiliated with, sponsored by, or endorsed by Meta Platforms, Inc.
+- **Avatar Exclusion:** Per the upstream Muse Gadget SDK, the Apache License 2.0 does not cover the [Jollybot avatar](esp32/avatar).
+
+<details>
+<summary><strong>📜 Retained Upstream Third-Party Licenses & Credits (Click to Expand)</strong></summary>
+
+All third-party license notices for upstream ESP32 SDK files retained in this repository are preserved intact:
 
 | Path | Upstream | License |
 |---|---|---|
-| [`esp32/components/minimp3/include/minimp3.h`](esp32/components/minimp3) | [lieff/minimp3](https://github.com/lieff/minimp3) | CC0-1.0, see [`LICENSE`](esp32/components/minimp3/LICENSE) |
-| [`esp32/components/muse/muse_icons_gen.h`](esp32/components/muse/muse_icons_gen.h) | [Material Icons](https://github.com/google/material-design-icons) (the Muse Gadgets standard icons) | Apache-2.0 |
-| [`esp32/components/muse/boards/echoear_display_init.h`](esp32/components/muse/boards/echoear_display_init.h) | [78/xiaozhi-esp32 ESP-VoCat panel sequence](https://github.com/78/xiaozhi-esp32/blob/0d576d3d4c049c6f55eaf879725dc23e516511b4/main/boards/espressif/esp-vocat/esp_vocat.cc) | MIT, retained in the file header |
-| ST7789 tuning table in [`board_atk_dnesp32s3_box2.c`](esp32/components/muse/boards/board_atk_dnesp32s3_box2.c) | [78/xiaozhi-esp32 ATK-DNESP32S3-BOX2 board](https://github.com/78/xiaozhi-esp32/blob/a78ca19d5bc9a12ee0853b9f509530276d36aa03/main/boards/alientek/atk-dnesp32s3-box2-wifi/atk_dnesp32s3_box2.cc) | MIT, see [`xiaozhi-esp32.txt`](esp32/devices/licenses/xiaozhi-esp32.txt) |
-| ST77916 initialization sequence in [`waveshare_s3_185c/st77916_init_185c.h`](esp32/components/muse/boards/waveshare_s3_185c/st77916_init_185c.h) | [78/xiaozhi-esp32 Waveshare ESP32-S3-Touch-LCD-1.85C board](https://github.com/78/xiaozhi-esp32/blob/d91d6824309d12df5fc3db5edf8145ee829135d7/main/boards/waveshare/esp32-s3-touch-lcd-1.85c/esp32-s3-touch-lcd-1.85c.cc) | MIT, see [`xiaozhi-esp32.txt`](esp32/devices/licenses/xiaozhi-esp32.txt) |
-| JD9853A initialization sequence in [`board_seeed_xiao_s3_147.c`](esp32/components/muse/boards/board_seeed_xiao_s3_147.c) | [Seeed-Studio/Seeed_GFX2](https://github.com/Seeed-Studio/Seeed_GFX2) | MIT, see [`Seeed_GFX2.txt`](esp32/devices/licenses/Seeed_GFX2.txt) |
-| GC9107 initialization sequence in [`board_m5stack_atoms3.c`](esp32/components/muse/boards/board_m5stack_atoms3.c) | [M5Stack M5GFX `Panel_GC9107`](https://github.com/m5stack/M5GFX/blob/df770af3a58327cd1d4736db610a3ed8906c0952/src/lgfx/v1/panel/Panel_GC9A01.hpp), from LovyanGFX | FreeBSD, see [`LovyanGFX.txt`](esp32/devices/licenses/LovyanGFX.txt) |
-| NV3031B initialization sequence in [`board_seeed_wio_tracker_l2.c`](esp32/components/muse/boards/board_seeed_wio_tracker_l2.c) | [LovyanGFX `Panel_NV3031B`](https://github.com/lovyan03/LovyanGFX/blob/dd228d15a03900ce658fd62e120dc7cc489915dd/src/lgfx/v1/panel/Panel_NV3031B.hpp) | FreeBSD, see [`LovyanGFX.txt`](esp32/devices/licenses/LovyanGFX.txt) |
-| AXS15231B initialization sequence in [`board_guition_jc3248w535.c`](esp32/components/muse/boards/board_guition_jc3248w535.c) | [moononournation/Arduino_GFX](https://github.com/moononournation/Arduino_GFX/blob/3cc08c4e9ab6d85807e49b657d73fae10871616e/src/display/Arduino_AXS15231B.h) 1.4.9's `axs15231b_init_operations` | BSD-2-Clause, see [`Arduino_GFX.txt`](esp32/devices/licenses/Arduino_GFX.txt) |
-| Pitch stall protection in [`board_m5stack_stackchan.c`](esp32/components/muse/boards/board_m5stack_stackchan.c) | [m5stack/StackChan `hal_servo.cpp`](https://github.com/m5stack/StackChan/blob/28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400/firmware/main/hal/hal_servo.cpp) | MIT, see [`StackChan.txt`](esp32/devices/licenses/StackChan.txt) |
-| [`esp32/components/esp_lcd_gc9107`](esp32/components/esp_lcd_gc9107) | Espressif's `espressif/esp_lcd_gc9107` 2.0.0 from the ESP Component Registry, changed to build on ESP-IDF 6 | Apache-2.0, Espressif's copyright, see [`license.txt`](esp32/components/esp_lcd_gc9107/license.txt) |
-| [`esp32/components/muse/boards/viewe_smartring_display_init.h`](esp32/components/muse/boards/viewe_smartring_display_init.h) | [VIEWESMART/smartring_plus](https://github.com/VIEWESMART/smartring_plus) panel sequence | Apache-2.0 under VIEWE's copyright, in the file header |
-| [`esp32/components/muse/boards/waveshare_s3_185b_init.h`](esp32/components/muse/boards/waveshare_s3_185b_init.h) | [waveshareteam/ESP32-S3-Touch-LCD-1.85B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.85B/tree/7232af4c501c64d34215b73e1d8319376dfd9c19/examples/esp-idf/05_bq27220/components/esp32_s3_touch_lcd_1_85B) panel sequences | Apache-2.0, in the file header |
-| [`esp32/components/muse/boards/waveshare_s3_rlcd42_init.h`](esp32/components/muse/boards/waveshare_s3_rlcd42_init.h) | [waveshareteam/ESP32-S3-RLCD-4.2](https://github.com/waveshareteam/ESP32-S3-RLCD-4.2/blob/53d236e9e34da88e90733a863b818aad2f7ced87/examples/esp-idf/09_LVGL_V9_Test/components/port_bsp/display_bsp.cpp) panel sequence | Apache-2.0, in the file header |
-| CO5300 initialization sequence in [`board_esp_mosaico.c`](esp32/components/muse/boards/board_esp_mosaico.c) | [esp-mosaico/esp-mosaico-bsp](https://github.com/esp-mosaico/esp-mosaico-bsp/blob/b869aa354c3a7ca8b5391bac2b6943bd676dcc22/components/esp-mosaico-bsp/onboard/display.c) vendor init | Apache-2.0, Espressif's copyright, noted in the file header |
-| ExecuTorch runtime with its ESP-NN delegate, for the opt-in wake word (registry component, not vendored; see [`docs/executorch.md`](esp32/docs/executorch.md)) | [pytorch/executorch](https://github.com/pytorch/executorch), with [espressif/esp-nn](https://github.com/espressif/esp-nn) | BSD-3-Clause AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND NCSA AND MIT, see the component's `LICENSE`; bundled third-party notices in the component. esp-nn: Apache-2.0 |
-| TensorFlow Lite Micro's microfrontend, for the opt-in wake word (registry component, not vendored) | [esphome/esp-micro-speech-features](https://github.com/esphome-libs/esp-micro-speech-features) | Apache-2.0 (TensorFlow Authors, Kevin Ahrendt); its kissfft files BSD-3-Clause (Mark Borgerding) |
-| [`esp32/components/muse_wakeword/models/hey_muse.pte`](esp32/components/muse_wakeword/models) | Trained for this SDK on public-domain, CC0 and CC BY data | Training data credits, as CC BY requires, in [`ATTRIBUTION.md`](esp32/components/muse_wakeword/models/ATTRIBUTION.md) |
-| [`esp32/main/pixel_font.c`](esp32/main/pixel_font.c) | Adafruit GFX `glcdfont.c` | BSD-2-Clause, in the file header |
-| [`esp32/components/muse/fonts/`](esp32/components/muse/fonts) | GNU Unifont 16.0.04, Noto Sans SC, Montserrat Medium via LVGL, and Montserrat SemiBold, subsets (see its README) | SIL Open Font License 1.1 (Unifont also GPL-2.0+ with the font embedding exception) |
-| [`card_font.h`](esp32/main/boards/olighker-esp32-aio-01-epd420-4c-muse/card_font.h) | Montserrat Regular, subset for the OLIGHKER status screen | SIL Open Font License 1.1, see [`montserrat-ofl.txt`](esp32/licenses/montserrat-ofl.txt) |
-| [`epd420_cjk.bin`](esp32/main/boards/olighker-esp32-aio-01-epd420-4c-muse/epd420_cjk.bin) | Noto Sans SC, subset for the OLIGHKER status screen | SIL Open Font License 1.1, see [`LICENSE-noto-sans-sc.txt`](esp32/licenses/LICENSE-noto-sans-sc.txt) |
-| [`esp32/components/muse/fonts/muse_font_emoji_16.c`](esp32/components/muse/fonts/muse_font_emoji_16.c) | [Twemoji](https://github.com/jdecked/twemoji) v16.0.1 graphics, 190 of them scaled to 16 px (see [`README.md`](esp32/components/muse/fonts/README.md)) | CC-BY 4.0, see [`LICENSE-twemoji.txt`](esp32/components/muse/fonts/LICENSE-twemoji.txt) |
-| [`web-flasher/vendor/esp-web-tools/`](web-flasher/vendor/esp-web-tools) | [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.4.0's `dist/web` bundle, from its npm package (see `SOURCE.json`) | Apache-2.0, see [`LICENSE`](web-flasher/vendor/esp-web-tools/LICENSE); the packages it bundles (Lit, Material Web, esptool-js, pako and others) in [`THIRD_PARTY_LICENSES.md`](web-flasher/vendor/esp-web-tools/THIRD_PARTY_LICENSES.md); its `stub_flasher_*.js` modules, esptool's flasher stubs, are GPL-2.0-or-later (Cesanta, Espressif; source and [`LICENSE-GPL-2.0`](web-flasher/vendor/esp-web-tools/LICENSE-GPL-2.0) there) |
-| [`esp32/main/fonts/epaper_154g_caption_font.h`](esp32/main/fonts/epaper_154g_caption_font.h) | GNU Unifont 16.0.04, subset (see [`README.md`](esp32/main/fonts/README.md)) | SIL Open Font License 1.1, or GPL-2.0+ with the font embedding exception |
-| [`esp32/components/muse/eink/fonts/montserrat.ttf`](esp32/components/muse/eink/fonts) | Montserrat Medium, via LVGL v9.5.0 | SIL Open Font License 1.1 |
-| [`esp32/components/muse/eink/fonts/unscii.ttf`](esp32/components/muse/eink/fonts) | unscii-8 | Public domain |
-| [`esp32/components/muse/eink/fonts/symbols.ttf`](esp32/components/muse/eink/fonts) | Font Awesome 5 Free, via LVGL v9.5.0 | SIL Open Font License 1.1 (icons CC BY 4.0) |
-| [`esp32/main/epd_ssd1677.c`](esp32/main/epd_ssd1677.c) | Seeed-reTerminal-E10xx-Firmware's SSD1677 and SSD2677 refresh sequences | MIT, retained in the file header |
-| [`esp32/components/muse/eink/freeink_idf_shim/SPI.h`](esp32/components/muse/eink/freeink_idf_shim/SPI.h) | [Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)'s ESP-IDF `SPI.h`, with two accessors added | MIT, retained in the file header |
-| [`esp32/main/uc8179_gray4_lut.h`](esp32/main/uc8179_gray4_lut.h) | Seeed_GFX2's UC8179 four-gray waveforms | MIT, retained in the file header |
-| [`esp32/main/epd_it8951.c`](esp32/main/epd_it8951.c) | Seeed_GFX2's IT8951 command framing and ED103TC2 one-bit and four-bit modes | MIT, retained in the file header |
-| SSD1681 initialization sequence and waveform LUT in [`esp32/main/epd_ssd1681.c`](esp32/main/epd_ssd1681.c) | [waveshareteam/ESP32-S3-ePaper-1.54](https://github.com/waveshareteam/ESP32-S3-ePaper-1.54/tree/7bde32a670379d815618cbee374332c2c1a42c6c/02_Example/XiaoZhi)'s XiaoZhi V2 source, 78/xiaozhi-esp32 with Waveshare's board | MIT, see [`xiaozhi-esp32.txt`](esp32/devices/licenses/xiaozhi-esp32.txt) |
-| [`xplat/tinyh264/src`](xplat/tinyh264) (built by `esp32/components/tinyh264`) | the Android Open Source Project's H.264 decoder, via [udevbe/tinyh264](https://github.com/udevbe/tinyh264) | Apache-2.0, AOSP's copyright, see [`LICENSE`](xplat/tinyh264/LICENSE) |
-| [`xplat/libvpx_vp8/src`](xplat/libvpx_vp8) (built by `esp32/components/libvpx_vp8`) | [libvpx](https://chromium.googlesource.com/webm/libvpx) v1.16.0's VP8 decoder, trimmed | BSD-3-Clause, the WebM Project authors' copyright, see [`LICENSE`](xplat/libvpx_vp8/LICENSE), with Google's patent grant in [`PATENTS`](xplat/libvpx_vp8/PATENTS) |
-| libwebp v1.6.0's WebP decoder, for the opt-in avatar sync (fetched at build time from a pinned archive, not vendored; see [`avatar_webp.cmake`](esp32/cmake/avatar_webp.cmake)) | [webmproject/libwebp](https://github.com/webmproject/libwebp) | BSD-3-Clause, Google's copyright, with Google's patent grant, see [`libwebp.txt`](esp32/licenses/libwebp.txt) |
-| libopus 1.6.1's CELT encoder and decoder, for the opt-in Opus over musegadgets BLE (fetched at build time from the release archive, checked against its SHA-256, not vendored; see [`opus_config.cmake`](esp32/components/libopus/opus_config.cmake)) | [xiph/opus](https://gitlab.xiph.org/xiph/opus), [opus-codec.org](https://opus-codec.org) | BSD-3-Clause, Xiph.Org and the other contributors' copyright, with the patent licenses its `COPYING` names, see [`libopus.txt`](esp32/licenses/libopus.txt) |
-| [`esp32/tests/vectors/esp_lvgl_adapter/pause_0.6.4.c`](esp32/tests/vectors/esp_lvgl_adapter/pause_0.6.4.c) | `esp_lv_adapter_pause()` from [espressif/esp_lvgl_adapter](https://components.espressif.com/components/espressif/esp_lvgl_adapter) 0.6.4, a test input for its pause fix | Apache-2.0, Espressif's copyright, as its header says |
-| [`esp32/tests/vectors/h264/regress/`](esp32/tests/vectors/h264/regress) | tinyh264 regression corpus: frames of an x264 encode of [Big Buck Bunny](https://www.bigbuckbunny.org), (c) 2008 Blender Foundation | CC BY 3.0, credited in its [`README.md`](esp32/tests/vectors/h264/regress/README.md) |
-| [`esp32/tests/vectors/lvgl/transform_rows_9.6.0.c`](esp32/tests/vectors/lvgl/transform_rows_9.6.0.c) | LVGL 9.6.0's image-transform row walks, the fixture for `esp32/cmake/lvgl_transform_fix.cmake` | MIT, LVGL's copyright, kept in the file |
-| [`esp32/tests/vectors/lvgl/draw_buf_9.6.0.c`](esp32/tests/vectors/lvgl/draw_buf_9.6.0.c) | LVGL 9.6.0's `src/draw/lv_draw_buf.c`, a fixture for `esp32/cmake/lvgl_draw_buf_fix.cmake` | MIT, LVGL's copyright, kept in the file |
-| [`esp32/tests/vectors/lvgl/snapshot_9.6.0.c`](esp32/tests/vectors/lvgl/snapshot_9.6.0.c) | LVGL 9.6.0's `src/draw/snapshot/lv_snapshot.c`, a fixture for `esp32/cmake/lvgl_draw_buf_fix.cmake` | MIT, LVGL's copyright, kept in the file |
-| [`esp32/tests/vectors/lvgl/display_9.6.0.c`](esp32/tests/vectors/lvgl/display_9.6.0.c) | LVGL 9.6.0's `src/display/lv_display.c`, a fixture for `esp32/cmake/lvgl_draw_buf_fix.cmake` | MIT, LVGL's copyright, kept in the file |
-| [`zephyr/src/zephyr/smp.c`](zephyr/src/zephyr/smp.c) | [Zephyr](https://github.com/zephyrproject-rtos/zephyr) v4.4.2 `subsys/mgmt/mcumgr/transport/src/smp.c`, with three changes marked in the file | Apache-2.0, Runtime.io's and Nordic Semiconductor's copyright, in the file header |
-| [`xplat/libsbc`](xplat/libsbc) (built by `esp32/components/libsbc`; the ESP32 and Zephyr gadgets use it) | [google/libsbc](https://github.com/google/libsbc) | Apache-2.0, Google's copyright, see [`LICENSE`](xplat/libsbc/LICENSE) |
-| [`xplat/liblc3`](xplat/liblc3) (built by `esp32/components/liblc3`; the ESP32 and Zephyr gadgets use it) | [google/liblc3](https://github.com/google/liblc3) | Apache-2.0, Google's copyright, see [`LICENSE`](xplat/liblc3/LICENSE) |
-| [`xplat/lc3fx`](xplat/lc3fx) (built by `esp32/components/liblc3` for chips without an FPU; for the same BLE gadgets) | fixed-point port of [google/liblc3](https://github.com/google/liblc3) (the Muse Gadgets copy, see `VENDORED.md`) | Apache-2.0, a derivative of liblc3, see [`LICENSE`](xplat/lc3fx/LICENSE) |
-| [`android/lc3-kotlin`](android/lc3-kotlin) | Kotlin translation of [google/liblc3](https://github.com/google/liblc3) v1.1.3+5 (8e1e722c) | Apache-2.0, a derivative of liblc3 (Google's copyright), see [`LICENSE`](android/lc3-kotlin/LICENSE) and [`NOTICE`](android/lc3-kotlin/NOTICE) |
-| Gradle wrapper in [`android/lc3-kotlin`](android/lc3-kotlin) (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`) | [Gradle](https://github.com/gradle/gradle) 8.13; `gradle-wrapper.jar` SHA-256 `81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f`, Gradle's published checksum, and the wrapper checks the distribution's (`distributionSha256Sum`) | Apache-2.0, the Gradle authors' copyright, in the script headers |
-| [`xplat/mg_link_setup/third_party/micro-ecc`](xplat/mg_link_setup/third_party/micro-ecc) | [kmackay/micro-ecc](https://github.com/kmackay/micro-ecc) at `541b3a78`, P-256 files only (see its README) | BSD-2-Clause, Kenneth MacKay's copyright, see [`LICENSE.txt`](xplat/mg_link_setup/third_party/micro-ecc/LICENSE.txt) |
+| `esp32/rom/tjpgd.h` (used by `cyd_jpeg.c`) | ESP-IDF ROM TJpgDec (ChaN / Espressif) | BSD-style / ESP-IDF Apache-2.0 |
+| [`esp32/components/minimp3`](esp32/components/minimp3) | [lieff/minimp3](https://github.com/lieff/minimp3) | CC0-1.0, see [`LICENSE`](esp32/components/minimp3/LICENSE) |
+| [`esp32/components/muse/muse_icons_gen.h`](esp32/components/muse/muse_icons_gen.h) | [Material Icons](https://github.com/google/material-design-icons) | Apache-2.0 |
+| [`esp32/components/muse/boards/`](esp32/components/muse/boards) | Panel sequences from `78/xiaozhi-esp32`, `Seeed_GFX2`, `LovyanGFX`, `Arduino_GFX`, `StackChan`, `VIEWESMART`, `waveshareteam`, `esp-mosaico` | MIT / FreeBSD / BSD-2-Clause / Apache-2.0 — see [`esp32/devices/licenses/`](esp32/devices/licenses) and file headers |
+| [`esp32/components/esp_lcd_gc9107`](esp32/components/esp_lcd_gc9107) | `espressif/esp_lcd_gc9107` 2.0.0 | Apache-2.0, see [`license.txt`](esp32/components/esp_lcd_gc9107/license.txt) |
+| [`esp32/components/muse_wakeword/models`](esp32/components/muse_wakeword/models) | Public-domain, CC0 and CC BY training data | See [`ATTRIBUTION.md`](esp32/components/muse_wakeword/models/ATTRIBUTION.md) |
+| [`esp32/main/pixel_font.c`](esp32/main/pixel_font.c) | Adafruit GFX `glcdfont.c` | BSD-2-Clause, in file header |
+| [`esp32/components/muse/fonts/`](esp32/components/muse/fonts) & [`esp32/main/fonts/`](esp32/main/fonts) | GNU Unifont 16.0.04, Noto Sans SC, Montserrat, Twemoji v16.0.1, Font Awesome 5 Free, unscii-8 | SIL OFL 1.1 / GPL-2.0+ font exception / CC-BY 4.0 / Public domain — see [`esp32/licenses/`](esp32/licenses) and `LICENSE-twemoji.txt` |
+| [`xplat/tinyh264`](xplat/tinyh264) | AOSP H.264 decoder via [udevbe/tinyh264](https://github.com/udevbe/tinyh264) | Apache-2.0, see [`LICENSE`](xplat/tinyh264/LICENSE) |
+| [`xplat/libvpx_vp8`](xplat/libvpx_vp8) | [libvpx](https://chromium.googlesource.com/webm/libvpx) v1.16.0 | BSD-3-Clause + [`PATENTS`](xplat/libvpx_vp8/PATENTS), see [`LICENSE`](xplat/libvpx_vp8/LICENSE) |
+| [`xplat/libsbc`](xplat/libsbc), [`xplat/liblc3`](xplat/liblc3), [`xplat/lc3fx`](xplat/lc3fx) | [google/libsbc](https://github.com/google/libsbc) & [google/liblc3](https://github.com/google/liblc3) | Apache-2.0, see component `LICENSE` files |
+| [`xplat/mg_link_setup/third_party/micro-ecc`](xplat/mg_link_setup/third_party/micro-ecc) | [kmackay/micro-ecc](https://github.com/kmackay/micro-ecc) | BSD-2-Clause, see [`LICENSE.txt`](xplat/mg_link_setup/third_party/micro-ecc/LICENSE.txt) |
+| Build-time ESP-IDF registry components (`esp32/managed_components/`) | Espressif / respective authors | Under their respective licenses |
 
-Dependencies fetched at build time are under their own licenses: ESP-IDF
-components (into `esp32/managed_components/`), and the simulator's LVGL and
-SDL (listed in [`esp32/simulator/THIRD_PARTY.md`](esp32/simulator/THIRD_PARTY.md)).
-
-The Apache License does not cover the [Jollybot avatar](esp32/avatar).
-
-Muse Gadgets Test's sample clips aren't in this repository: the app fetches a few
-seconds of the Blender Foundation's open movies (CC BY 3.0) when one is
-played, and shows their credits.
-
-Muse Gadgets Test can use x264 (GPL-2.0) on the phone; this repository carries none
-of its code. An APK or iPhone app you build with it is under the GPL
-([`android/musegadgetstest/README.md`](android/musegadgetstest/README.md),
-[`ios/musegadgetstest/README.md`](ios/musegadgetstest/README.md)).
+</details>

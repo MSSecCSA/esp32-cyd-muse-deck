@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="CYD Desk Command Deck Hero Banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="55%" stop-color="#111a33"/>
+      <stop offset="100%" stop-color="#181230"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="25%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00e5ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPurple" cx="80%" cy="35%" r="45%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pcb" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="avatarBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background Card -->
+  <rect width="1200" height="380" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="380" rx="22" fill="url(#glowCyan)"/>
+  <rect width="1200" height="380" rx="22" fill="url(#glowPurple)"/>
+  <rect x="1.5" y="1.5" width="1197" height="377" rx="21" fill="none" stroke="#334155" stroke-opacity="0.7" stroke-width="1.5"/>
+
+  <!-- Subtle Grid -->
+  <g stroke="#334155" stroke-opacity="0.18" stroke-width="1">
+    <line x1="0" y1="95" x2="1200" y2="95"/>
+    <line x1="0" y1="190" x2="1200" y2="190"/>
+    <line x1="0" y1="285" x2="1200" y2="285"/>
+    <line x1="480" y1="0" x2="480" y2="380"/>
+    <line x1="720" y1="0" x2="720" y2="380"/>
+    <line x1="960" y1="0" x2="960" y2="380"/>
+  </g>
+
+  <!-- Stylized CYD Board (Left) -->
+  <g transform="translate(56, 54)">
+    <!-- Rear RGB Halo Glow -->
+    <rect x="-10" y="-10" width="386" height="284" rx="22" fill="none" stroke="#22d3ee" stroke-opacity="0.35" stroke-width="8"/>
+    <!-- Yellow PCB -->
+    <rect x="0" y="0" width="366" height="264" rx="14" fill="url(#pcb)" stroke="#ca8a04" stroke-width="2"/>
+    <!-- Mounting Holes -->
+    <circle cx="14" cy="14" r="5" fill="#0f172a" stroke="#a16207" stroke-width="2"/>
+    <circle cx="352" cy="14" r="5" fill="#0f172a" stroke="#a16207" stroke-width="2"/>
+    <circle cx="14" cy="250" r="5" fill="#0f172a" stroke="#a16207" stroke-width="2"/>
+    <circle cx="352" cy="250" r="5" fill="#0f172a" stroke="#a16207" stroke-width="2"/>
+    <!-- Front LDR Sensor -->
+    <circle cx="348" cy="132" r="7" fill="#78350f" stroke="#d97706" stroke-width="1.5"/>
+    <path d="M344 130 Q348 134 352 130 M344 134 Q348 130 352 134" fill="none" stroke="#f59e0b" stroke-width="1"/>
+    <!-- TFT Black Bezel -->
+    <rect x="24" y="18" width="312" height="228" rx="8" fill="#020617" stroke="#1e293b" stroke-width="2"/>
+    <!-- Active 320x240 Display Area -->
+    <rect x="34" y="26" width="292" height="212" rx="4" fill="#090d1a"/>
+
+    <!-- Left 212x212 Live Muse Avatar Pane -->
+    <rect x="34" y="26" width="206" height="212" rx="4" fill="url(#avatarBg)"/>
+    <!-- Stylized Avatar Silhouette -->
+    <circle cx="137" cy="108" r="46" fill="#312e81" stroke="#818cf8" stroke-width="2"/>
+    <circle cx="137" cy="100" r="24" fill="#c7d2fe"/>
+    <path d="M96 178 C98 144, 176 144, 178 178 Z" fill="#6366f1"/>
+    <!-- Pose Badge -->
+    <rect x="44" y="36" width="66" height="20" rx="10" fill="#0f172a" fill-opacity="0.85" stroke="#22d3ee" stroke-width="1"/>
+    <circle cx="55" cy="46" r="3.5" fill="#22c55e"/>
+    <text x="64" y="50" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700">WORKING</text>
+    <!-- Live Nameplate -->
+    <rect x="44" y="208" width="186" height="22" rx="6" fill="#020617" fill-opacity="0.82"/>
+    <text x="54" y="223" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">MUSE COMPANION</text>
+    <text x="192" y="223" fill="#22d3ee" font-family="Consolas, monospace" font-size="10">WS UP</text>
+
+    <!-- Right HUD Rail -->
+    <rect x="242" y="26" width="84" height="212" fill="#0f172a"/>
+    <line x1="242" y1="26" x2="242" y2="238" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="284" y="56" text-anchor="middle" fill="#f8fafc" font-family="Consolas, monospace" font-size="22" font-weight="700">19:45</text>
+    <text x="284" y="73" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="9">DEC 23 · WED</text>
+    <!-- Mini Action Tiles on Rail -->
+    <rect x="250" y="88" width="68" height="26" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+    <text x="284" y="105" text-anchor="middle" fill="#38bdf8" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700">POSE</text>
+    <rect x="250" y="122" width="68" height="26" rx="6" fill="#1e293b" stroke="#a855f7" stroke-width="1"/>
+    <text x="284" y="139" text-anchor="middle" fill="#c084fc" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700">DECK</text>
+    <rect x="250" y="156" width="68" height="26" rx="6" fill="#1e293b" stroke="#34d399" stroke-width="1"/>
+    <text x="284" y="173" text-anchor="middle" fill="#34d399" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700">HA MQTT</text>
+    <!-- Footer Telemetry -->
+    <text x="284" y="206" text-anchor="middle" fill="#64748b" font-family="Consolas, monospace" font-size="9">DMA 47K</text>
+    <text x="284" y="220" text-anchor="middle" fill="#22c55e" font-family="Consolas, monospace" font-size="9">SD 512GB</text>
+    <text x="284" y="233" text-anchor="middle" fill="#facc15" font-family="Consolas, monospace" font-size="8.5">ESP32-CYD</text>
+  </g>
+
+  <!-- Title & Feature Pills (Right) -->
+  <g transform="translate(472, 68)">
+    <rect x="0" y="0" width="234" height="26" rx="13" fill="#1e293b" stroke="#22d3ee" stroke-opacity="0.6" stroke-width="1"/>
+    <circle cx="15" cy="13" r="4" fill="#22d3ee"/>
+    <text x="27" y="17" fill="#bae6fd" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">ESP32-2432S028R · NO PSRAM</text>
+
+    <text x="0" y="76" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="44" font-weight="800">CYD Desk Command Deck</text>
+    <rect x="0" y="92" width="380" height="4" rx="2" fill="url(#accent)"/>
+
+    <text x="0" y="128" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="18">
+      Push your $12 Cheap Yellow Display to its absolute hardware limit with
+    </text>
+    <text x="0" y="154" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600">
+      Meta Muse AI · Live 6-Pose Avatar · Home Assistant MQTT · MicroSD Vault
+    </text>
+
+    <!-- Feature Pill Row 1 -->
+    <g transform="translate(0, 182)" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600">
+      <rect x="0" y="0" width="166" height="32" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+      <text x="83" y="21" text-anchor="middle" fill="#7dd3fc">Live 6-Pose Avatar</text>
+
+      <rect x="178" y="0" width="186" height="32" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1"/>
+      <text x="271" y="21" text-anchor="middle" fill="#6ee7b7">11 HA MQTT Entities</text>
+
+      <rect x="376" y="0" width="164" height="32" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1"/>
+      <text x="458" y="21" text-anchor="middle" fill="#e9d5ff">4-Tab Touch Deck</text>
+
+      <rect x="552" y="0" width="128" height="32" rx="8" fill="#0f172a" stroke="#facc15" stroke-width="1"/>
+      <text x="616" y="21" text-anchor="middle" fill="#fde047">SD Vault + Audio</text>
+    </g>
+
+    <!-- Feature Pill Row 2 -->
+    <g transform="translate(0, 224)" font-family="Consolas, monospace" font-size="12" fill="#94a3b8">
+      <text x="0" y="16">Built on Meta's open source Muse Gadget SDK (ESP-IDF v6.0.3) · Apache-2.0</text>
+    </g>
+  </g>
+</svg>
