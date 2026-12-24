@@ -1,0 +1,61 @@
+<!--
+Copyright (c) 2026 Ben Moore (MSSecCSA)
+Built on Meta's Muse Gadget SDK (https://github.com/facebookincubator/muse-gadget-sdk).
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+# AGENTS.md — AI Coding Agent Playbook for CYD Desk Command Deck
+
+This file gives AI coding agents (Antigravity, Claude Code, Codex, Cursor, Copilot, Muse Code, etc.) the exact hardware constraints, safe build/flash rules, and real-world troubleshooting lessons for **ESP32-2432S028R ("Cheap Yellow Display" / CYD)** running on the Meta Muse Gadget SDK.
+
+## Non-Negotiable Safety Rules
+
+1. **CH340 Flash Baud Rate = `460800`:** Never flash at `921600` on CYD boards — CH340 USB-UART chips frequently corrupt flash transfers at `921600`.
+2. **Preserve NVS (`0x11000`) After First Flash:**
+   - First-time install on a blank/stock board: full flash (`0x1000` bootloader, `0x10000` partition table, `0x17000` phy_init, `0x20000` app) via `tools/build_and_flash.ps1 -FullFlash`.
+   - Every update after that: **app-only at `0x20000`**. NEVER run `erase-flash` or overwrite NVS unless the user explicitly asks to wipe Wi-Fi, Muse SDK token, pairing, touch calibration, and MQTT credentials.
+3. **Never Echo, Log, or Commit Secrets:** Never print or store `mgst_...` SDK tokens, Wi-Fi passwords, or MQTT credentials in files, commits, or logs.
+4. **Never Format MicroSD Without Explicit Consent:** Always ask the user before running `tools/cyd_cli.py sd-format` (`sd.format_fat32`).
+5. **Respect Zero-PSRAM DMA Memory Budget:** Stock `ESP32-2432S028R` has **520 KB SRAM, NO PSRAM**. Keep `>= 35–40 KB` free DMA heap (`cyd_cli.py info`) while `ws=up` so 24h TLS token refreshes and avatar syncs never OOM. Never add large static BSS buffers; stream from `/sdcard` or allocate on demand.
+
+## Hardware Map & Gotchas
+
+- **MCU:** `ESP32-D0WD-V3`, 4 MB Flash (`--flash-mode dio --flash-freq 80m --flash-size 4MB`), no PSRAM.
+- **Display (ILI9341):** `SPI2` (`14/13/12/15/2`), Backlight `GPIO21`. Most CYD panels require `bgr=1` (`tools/cyd_cli.py bgr 1`) or faces render blue-tinted and jeans turn grey.
+- **Touch (XPT2046):** Bit-bang SPI (`25/32/39/33/36`). Run `tools/cyd_cli.py cal` (3-point auto-axis calibration) if taps are offset or mirrored.
+- **MicroSD (VSPI):** `SPI3` (`18/23/19/5`), FAT32 at `/sdcard`. Stores `/sdcard/cyd/{deck.json,avatar.jpg,avatar_rev.txt,poses_rev.txt,poses/*.jpg,images/,audio/,chat_log.txt,sketch.bmp}`.
+- **Rear RGB Halo:** Active-low LEDC (`R=4, G=16, B=17`).
+- **Front LDR:** `GPIO34` (`ADC_ATTEN_DB_0`, LCD bleed-compensated `0..1050 → 100%..0%`).
+- **Speaker (`SPK` 2-pin PH1.25):** Onboard `SC8002B` amp on `DAC CH1 (GPIO26)` — plug-and-play Waveshare 2030 8Ω 2W.
+- **INMP441 I2S Mic (`I2S_NUM_1`):** `VDD=3.3V`, `GND+L/R=GND`, `SCK=27 (CN1)`, `WS=22 (CN1)`, `SD=35 (P3)`. **NEVER wire `GPIO21` on `P3`** (it drives LCD backlight). Follow PCB silkscreen labels, not pigtail wire colors.
+- **BOOT Button (`GPIO0`):** Tap to confirm Muse pairing; hold 5 s to reset Wi-Fi & pairing.
+
+## Known Pairing & Runtime Pitfalls
+
+- **DNS / Firewalla / Pi-hole / AdGuard Block:** If pairing fails with `getaddrinfo("hatch.metaaivm.com")` error (`NXDOMAIN`), the user's LAN firewall/content filter is blocking `hatch.metaaivm.com` for the CYD's IP. Have the user allowlist it.
+- **Python Output Buffering:** Use `python -u` when running `tools/cyd_cli.py sync-poses` in piped shells (first full 6-pose sync takes ~3 minutes over 115200 baud; subsequent diff checks take ~1.2 seconds).
+- **Build Environment:** Requires **ESP-IDF v6.0.3** (`esp32/` project, `SDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.esp32-cyd-deck"`). On Windows, compile inside WSL2 Ubuntu and flash from Windows via `uvx --from esptool esptool`.
+
+## Fast Verification Commands
+
+```powershell
+uv run --with pyserial python tools/cyd_cli.py info
+uv run --with pyserial python tools/cyd_cli.py selftest
+uv run --with pyserial python tools/cyd_cli.py sync-poses
+uv run --with pyserial python tools/cyd_cli.py monitor --seconds 15
+```
+
+## License Compliance
+
+This repository is an Apache-2.0 derivative of `facebookincubator/muse-gadget-sdk`. Keep new CYD code under `esp32/main/boards/cyd-deck/` with Apache-2.0 headers; if editing any upstream SDK file, include an Apache-2.0 Section 4(b) modification notice and list it in `NOTICE`.

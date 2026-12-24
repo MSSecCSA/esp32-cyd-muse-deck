@@ -19,6 +19,9 @@ limitations under the License.
 
 Go from a stock **$12 ESP32-2432S028R ("Cheap Yellow Display")** out of the box to a fully paired **Meta Muse AI Companion** with live 6-pose avatar, calibrated touchscreen, microSD vault, and optional Home Assistant MQTT Auto-Discovery in ~15 minutes.
 
+> [!TIP]
+> **Using an AI coding agent** (Antigravity, Claude Code, Codex, Cursor, Copilot, Muse Code)? Grab the copy-paste **[10x AI Agent Setup Prompt](README.md#-using-an-ai-coding-agent-10x-setup-prompt)** from `README.md` — it pairs with [`AGENTS.md`](AGENTS.md) so your agent follows every CYD safety rule and walks you through setup automatically.
+
 ---
 
 ## Step 0 — What You Need

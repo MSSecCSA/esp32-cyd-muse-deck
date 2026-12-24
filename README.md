@@ -37,6 +37,7 @@ attribution, Gadget SDK Terms links, and third-party license attributions.
   <a href="#-system-architecture">Architecture</a> •
   <a href="#-hardware--recommended-add-ons">Hardware &amp; Add-Ons</a> •
   <a href="#-5-minute-onboarding">Onboarding</a> •
+  <a href="#-using-an-ai-coding-agent-10x-setup-prompt">AI Agent Prompt</a> •
   <a href="#-contributing--community">Contributing</a> •
   <a href="#-license--attribution">License &amp; Attribution</a>
 </p>
@@ -191,6 +192,51 @@ uv run --with pyserial python .\tools\cyd_cli.py monitor
 ```
 
 </details>
+
+---
+
+## 🤖 Using an AI Coding Agent? (10x Setup Prompt)
+
+Using **Antigravity, Claude Code, Codex, Cursor, Copilot, Windsurf, or Muse Code** to set up your CYD? This repository includes a dedicated [**`AGENTS.md`**](AGENTS.md) hardware playbook, plus the copy-paste **meta onboarding prompt** below.
+
+Paste this prompt into your AI coding agent right after cloning (or even before cloning!) — it encodes every real-world CYD gotcha (CH340 `460800` baud, NVS-safe flashing, `bgr=1`, DNS filter checks, 3-point touch calibration, and zero-PSRAM DMA checks) so your agent gets you paired on the **first try**:
+
+> [!TIP]
+> Copy the entire block below into your AI coding agent and let it drive the technical steps while pausing for you on human-only steps (SDK token, touchscreen taps, `BOOT` button, and optional Home Assistant MQTT).
+
+````text
+You are helping me set up and configure my ESP32-2432S028R ("Cheap Yellow Display" / CYD) using the `MSSecCSA/esp32-cyd-muse-deck` repository (built on Meta's Muse Gadget SDK).
+
+FIRST: Read `AGENTS.md`, `README.md`, and `ONBOARDING.md` in this repo before running any commands so you follow every hardware constraint and safety rule.
+
+OPERATING RULES (DO NOT VIOLATE):
+1. Always flash CH340 CYD boards at 460800 baud (never 921600).
+2. First-time flash uses `-FullFlash`; EVERY subsequent flash MUST be app-only at `0x20000` (never `erase-flash` or overwrite NVS at `0x11000`).
+3. Never echo, log, or commit my Muse SDK token (`mgst_...`), Wi-Fi password, or MQTT credentials.
+4. Never format my microSD card (`sd-format`) without asking for my explicit confirmation first.
+5. Keep human-in-the-loop steps clear and pause whenever I need to act physically (pasting token, tapping touch targets, pressing BOOT, checking screen colors).
+
+EXECUTE THIS PHASED ONBOARDING PLAN STEP BY STEP, VERIFYING EACH PHASE BEFORE MOVING ON:
+- Phase 1 — Environment & Hardware Audit:
+  - Detect my OS (Windows+WSL2 / Linux / macOS), verify `ESP-IDF v6.0.3`, `uv`, and `ffmpeg`, and auto-detect the connected CYD serial port (CH340 / ttyUSB / COMx).
+  - Report what is currently detected and whether anything needs installing before proceeding.
+- Phase 2 — Build & Flash:
+  - Ask whether this CYD is brand new/stock (needs `-FullFlash`) or already paired (app-only `0x20000`).
+  - Build and flash the firmware, then wait ~5s and verify live telemetry with `uv run --with pyserial python tools/cyd_cli.py info`.
+- Phase 3 — Display, MicroSD & Touch Setup:
+  - Check `sd_mounted` from `cyd_cli.py info`. If unmounted/exFAT, ask before running `sd-format`.
+  - Set `bgr=1` (standard CYD color order so faces aren't blue-tinted), ask my timezone (`tz`), and launch the 3-point touch calibration wizard (`cyd_cli.py cal`), pausing while I tap the 3 crosshairs.
+- Phase 4 — Muse Token & App Pairing:
+  - Remind me to review https://gadgets.muse.ai/sdk-terms and grab an SDK token from https://gadgets.muse.ai/settings/sdk-tokens.
+  - Guide me to inject the token (or run `tools/setup_cyd.py`), enable "Allow community devices" in the Muse app, pair `MuseGadget-CYD-XXXXXX`, and tap the physical BOOT button.
+  - If Wi-Fi connects but Muse link fails DNS (`hatch.metaaivm.com`), help me check for local DNS filtering (Firewalla / Pi-hole / AdGuard).
+- Phase 5 — Live 6-Pose Avatar, Optional HA MQTT & Verification:
+  - Once paired (`ws=up`), run `uv run --with pyserial python -u tools/cyd_cli.py sync-poses` (if `ffmpeg` is available) or `avatar sync` to pull my Muse avatar and all 6 poses.
+  - Ask if I want to connect Home Assistant MQTT Auto-Discovery (`cyd_cli.py mqtt --host ...`) and whether I have the Waveshare 2030 speaker or INMP441 mic to test (`beep` / `SYS -> MIC`).
+  - Finish with `cyd_cli.py selftest` and `cyd_cli.py info`, confirming free DMA heap >= 35 KB and summarizing my working desk setup.
+
+Start now with Phase 1.
+````
 
 ---
 
