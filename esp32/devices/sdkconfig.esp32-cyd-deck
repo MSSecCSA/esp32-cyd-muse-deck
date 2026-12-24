@@ -1,0 +1,63 @@
+# CYD Desk Command Deck (ESP32-2432S028R, 4 MB Flash, no PSRAM)
+#
+# Full hardware utilization:
+#  - 320x240 Landscape ILI9341 TFT (SPI2 DMA) + PWM backlight (GPIO21)
+#  - XPT2046 Resistive Touch (bit-bang SPI: 25/32/39/33/36)
+#  - MicroSD FAT32 Vault (SPI3 VSPI: 18/23/19/5)
+#  - Onboard RGB LED Halo (R=4, G=16, B=17, active-low PWM)
+#  - Onboard LDR Ambient Light Sensor (ADC1 GPIO34)
+#  - Onboard SC8002B Speaker Amp (DAC CH1 GPIO26)
+#  - External INMP441 I2S MEMS Mic (I2S1: SCK=27, WS=22, SD=35)
+CONFIG_IDF_TARGET="esp32"
+CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-esp32-2432s028"
+CONFIG_MUSE_DEVICE_MODEL_NAME="CYD Desk Command Deck"
+CONFIG_MUSE_DEVICE_GUIDE="devices/guides/cyd-deck.md"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# CYD Desk Command Deck backend (replaces minimal status-bars backend)
+CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK=y
+CONFIG_HOMEHUB_BLE_NAME_SUFFIX="-CYD"
+CONFIG_HOMEHUB_BUTTON_GPIO=0
+
+# 4 MB flash single-app layout (0x3E0000 factory slot, no OTA)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_cyd_4mb.csv"
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# Classic ESP32 rev 3.0+ (ESP32-D0WD-V3) for signed app verification
+CONFIG_ESP32_REV_MIN_3=y
+
+# Enable FATFS Long Filenames on heap for /sdcard/cyd/deck.json, chat_log.txt, sketch.bmp
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=127
+
+# No PSRAM: lean mbedTLS, Wi-Fi, and BLE buffers for ample internal DRAM headroom
+CONFIG_SPIRAM=n
+CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=n
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+
+# BLE only (release classic BT controller RAM)
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
+CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=n
+CONFIG_BTDM_CTRL_MODE_BTDM=n
+
+# Trim Wi-Fi static buffers to preserve internal RAM for SD/Audio/Chat
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_RX_BA_WIN=12
+CONFIG_ESP_WIFI_TX_BA_WIN=12
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=12
+
+# Keep lwIP and Wi-Fi hot paths in flash so IRAM links comfortably
+CONFIG_LWIP_IRAM_OPTIMIZATION=n
+CONFIG_LWIP_EXTRA_IRAM_OPTIMIZATION=n
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
+# No PSRAM: control session + daemon requests active; home-network tunnel off
+CONFIG_HOMEHUB_TUNNEL=n

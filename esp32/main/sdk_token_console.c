@@ -44,6 +44,9 @@
 #if CONFIG_HOMEHUB_VOICE && !CONFIG_MUSE_ENABLED
 #include "voice.h"   // vol= (the bench volume)
 #endif
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+#include "cyd_deck.h"
+#endif
 
 // The chip's own USB port, where it has one and the log goes to it.
 #define USJ_CONSOLE (SOC_USB_SERIAL_JTAG_SUPPORTED && \
@@ -120,6 +123,9 @@ done:
 }
 
 bool sdk_token_console_command(const char *line) {
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+    if (cyd_console_command(line)) return true;
+#endif
     if (proxy_command(line)) return true;
     if (!strcmp(line, "version")) {
         // The web flasher reads the version back before it says Done.
@@ -228,7 +234,13 @@ void sdk_token_console_start(void) {
     // interleave with what the driver sends.
     if (uart_driver_install(CONFIG_ESP_CONSOLE_UART_NUM, COMMAND_LINE_MAX, 0, 0, NULL, 0) == ESP_OK) {
         uart_vfs_dev_use_driver(CONFIG_ESP_CONSOLE_UART_NUM);
-        xTaskCreate(uart_task, "sdk_token_uart", 4096, NULL, 3, NULL);
+        xTaskCreate(uart_task, "sdk_token_uart",
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+                    5632,
+#else
+                    4096,
+#endif
+                    NULL, 3, NULL);
     } else {
         ESP_LOGW(TAG, "no console UART; can't set the SDK token over it");
     }

@@ -150,6 +150,19 @@ elseif(CONFIG_HOMEHUB_LED_BACKEND_WAVESHARE_SSD1681)
     list(APPEND GADGET_SRCS "epaper_status.c" "epd_ssd1681.c")
 elseif(CONFIG_HOMEHUB_LED_BACKEND_WAVESHARE_EPD154G)
     list(APPEND GADGET_SRCS "epaper_status.c" "epd_154g.c")
+elseif(CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK)
+    list(APPEND GADGET_SRCS
+        "boards/cyd-deck/cyd_prefs.c"
+        "boards/cyd-deck/cyd_hw.c"
+        "boards/cyd-deck/cyd_sd.c"
+        "boards/cyd-deck/cyd_jpeg.c"
+        "boards/cyd-deck/cyd_avatar.c"
+        "boards/cyd-deck/cyd_mqtt.c"
+        "boards/cyd-deck/cyd_audio.c"
+        "boards/cyd-deck/cyd_chat.c"
+        "boards/cyd-deck/cyd_ui.c"
+        "boards/cyd-deck/cyd_commands.c"
+    )
 elseif(CONFIG_HOMEHUB_LED_BACKEND_XVF3800)
     list(APPEND GADGET_SRCS "led_status.c" "xvf3800.c")
 else()
@@ -182,12 +195,15 @@ endif()
 if(IDF_TARGET STREQUAL "esp32p4")
     list(APPEND GADGET_REQUIRES esp_driver_jpeg)
 endif()
+if(IDF_TARGET STREQUAL "esp32")
+    list(APPEND GADGET_REQUIRES esp_driver_dac esp_driver_sdspi sdmmc fatfs)
+endif()
 
 if(CONFIG_HOMEHUB_LED_BACKEND_DEVKIT_GPIO27 OR CONFIG_HOMEHUB_LED_BACKEND_VOICE_RING OR CONFIG_HOMEHUB_LED_BACKEND_RESPEAKER_LITE)
     list(APPEND GADGET_REQUIRES led_strip)
 endif()
 
-if(CONFIG_HOMEHUB_LED_BACKEND_CYD_ILI9341)
+if(CONFIG_HOMEHUB_LED_BACKEND_CYD_ILI9341 OR CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK)
     list(APPEND GADGET_REQUIRES esp_lcd_ili9341)
 endif()
 
@@ -216,7 +232,7 @@ endif()
 
 idf_component_register(
     SRCS ${GADGET_SRCS}
-    INCLUDE_DIRS "."
+    INCLUDE_DIRS "." "boards/cyd-deck"
     PRIV_INCLUDE_DIRS "../avatar"
     REQUIRES ${GADGET_REQUIRES}
 )

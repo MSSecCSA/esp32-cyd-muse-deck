@@ -36,6 +36,9 @@
 #if CONFIG_HOMEHUB_ERROR_REPORT
 #include "error_report.h"
 #endif
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+#include "cyd_deck.h"
+#endif
 
 #include <algorithm>
 #include <cstring>
@@ -151,7 +154,7 @@ static char s_noise_host[256] = NOISE_DEFAULT_HOST;
 // below are smaller. The CYD's status screen leaves too little internal RAM for
 // the usual Link buffers, so it takes the smaller ones too.
 #if (CONFIG_MUSE_ENABLED && !CONFIG_SPIRAM && !CONFIG_HOMEHUB_TUNNEL) || \
-    CONFIG_HOMEHUB_LED_BACKEND_CYD_ILI9341
+    CONFIG_HOMEHUB_LED_BACKEND_CYD_ILI9341 || CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
 #define SMALL_CONTROL_SESSION 1
 #else
 #define SMALL_CONTROL_SESSION 0
@@ -190,7 +193,8 @@ static char s_noise_host[256] = NOISE_DEFAULT_HOST;
 // Keep this reduction local to the profiles that need it.
 #if SMALL_CONTROL_SESSION && (CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_ADV || \
                               CONFIG_MUSE_BOARD_AI_PASSPORT || \
-                              CONFIG_MUSE_BOARD_M5STACK_ATOMS3)
+                              CONFIG_MUSE_BOARD_M5STACK_ATOMS3 || \
+                              CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK)
 #define CARDPUTER_CONTROL_SESSION 1
 #else
 #define CARDPUTER_CONTROL_SESSION 0
@@ -238,7 +242,8 @@ static char s_noise_host[256] = NOISE_DEFAULT_HOST;
 // dispatched before the next read, and mbedtls's AES-GCM decrypts in place, as
 // it does TLS records. A frame that can't be decoded ends the session, so
 // nothing retries the payload it overwrote.
-#if SMALL_CONTROL_SESSION && CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_ADV
+#if SMALL_CONTROL_SESSION && (CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_ADV || \
+                              CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK)
 #define INBOUND_IN_PLACE 1
 #else
 #define INBOUND_IN_PLACE 0
@@ -2539,6 +2544,9 @@ static char *build_register_json(void) {
 
 #if CONFIG_HOMEHUB_BLE_COMMANDS
     ble_commands_register(commands);
+#endif
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+    cyd_commands_register(commands);
 #endif
 #if CONFIG_MUSE_BOOTGUARD_SAFE_LINK_QUIET
     // SAFE mode on a build without musegadgets: link.register lists

@@ -83,6 +83,9 @@
 #include "image_fetch.h"
 #include "noise_tunnel.h"
 #include "led_status.h"
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+#include "cyd_deck.h"
+#endif
 #include "session_image.h"
 #include "mg_face.h"
 #include "button.h"
@@ -4692,6 +4695,12 @@ static cJSON *on_ws_command(
         return wg1200_notify_command(params);
     }
 #endif
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+    {
+        cJSON *cyd_res = cyd_commands_handle(command, params, request_id, session_generation);
+        if (cyd_res) return cyd_res;
+    }
+#endif
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     if (strcmp(command, "wakeword.disable") == 0) {
         return wakeword_disable_command();
@@ -6616,6 +6625,9 @@ void app_run(void) {
     noise_ctrl_init(identity_node_id(), identity_ble_name(), on_ws_control_status);
     noise_ctrl_set_command_cb(on_ws_command);
     noise_ctrl_set_agent_name_cb(led_status_set_title);
+#if CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+    cyd_deck_set_node_id(identity_node_id());
+#endif
     mg_face_start();   // the avatar face: reads its picture over this session
     heap_snapshot("after noise_ctrl_init");
 #if CONFIG_HOMEHUB_BLE_COMMANDS
