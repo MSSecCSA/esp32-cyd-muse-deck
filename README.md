@@ -12,7 +12,14 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Modified 2026 by Ben Moore (MSSecCSA): added CYD Desk Command Deck callout below;
+all upstream documentation, Gadget SDK Terms links, and third-party license
+attributions remain intact.
 -->
+
+> **CYD Desk Command Deck Fork (`esp32-cyd-muse-deck`):** This repository is a derivative work based on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk) adding full ESP32-2432S028R ("Cheap Yellow Display") firmware, live Muse avatar + 6-pose auto-switching, Home Assistant MQTT Auto-Discovery, and USB CLI tools.
+> See [**`CYD_DECK.md`**](CYD_DECK.md) for setup/hardware docs and [**`NOTICE`**](NOTICE) for full derivative attribution and trademark notices.
 
 # Muse Gadgets
 

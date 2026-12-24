@@ -1,3 +1,4 @@
+# Modified 2026 by Ben Moore (MSSecCSA): ignore /dist/ and /cache/ for CYD builds.
 # OS
 .DS_Store
 Thumbs.db

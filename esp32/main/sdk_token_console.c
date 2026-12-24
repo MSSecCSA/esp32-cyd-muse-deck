@@ -12,6 +12,9 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Modified 2026 by Ben Moore (MSSecCSA): dispatched cyd.* and sd.* serial
+ * commands to cyd_console_handle_line() when CYD_DECK backend is enabled.
  */
 
 #include "muse_bootguard.h"

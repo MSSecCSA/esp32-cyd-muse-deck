@@ -1,0 +1,70 @@
+CYD Desk Command Deck (esp32-cyd-muse-deck)
+Copyright (c) 2026 Ben Moore (MSSecCSA)
+
+This repository is a derivative work based on the Meta Muse Gadget SDK:
+  https://github.com/facebookincubator/muse-gadget-sdk
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+===============================================================================
+MODIFIED UPSTREAM FILES (Apache License 2.0, Section 4(b))
+===============================================================================
+
+The following files from facebookincubator/muse-gadget-sdk were modified to
+add the ESP32-2432S028R ("Cheap Yellow Display" / CYD) Desk Command Deck board
+target, low-RAM Noise session support for no-PSRAM ESP32, and serial console
+integration:
+
+  - .gitignore
+  - README.md
+  - esp32/main/CMakeLists.txt
+  - esp32/main/Kconfig.projbuild
+  - esp32/main/app.c
+  - esp32/main/noise_control.cpp
+  - esp32/main/sdk_token_console.c
+
+Each modified file also carries a prominent change notice near its header.
+
+===============================================================================
+ADDED DERIVATIVE WORK FILES
+===============================================================================
+
+  - CYD_DECK.md
+  - NOTICE
+  - esp32/devices/guides/cyd-deck.md
+  - esp32/devices/sdkconfig.esp32-cyd-deck
+  - esp32/main/boards/cyd-deck/*
+  - tools/cyd_cli.py
+  - tools/build_and_flash.ps1
+  - tools/flash.ps1
+
+===============================================================================
+UPSTREAM THIRD-PARTY LICENSES & EXCLUSIONS
+===============================================================================
+
+All upstream copyright, patent, trademark, and third-party attribution notices
+from facebookincubator/muse-gadget-sdk are retained intact. See:
+
+  - README.md ("License" section — full third-party license table)
+  - esp32/devices/licenses/
+  - esp32/licenses/
+  - esp32/components/muse_wakeword/models/ATTRIBUTION.md
+  - web-flasher/vendor/esp-web-tools/THIRD_PARTY_LICENSES.md
+
+In addition, the CYD Desk Command Deck firmware links against Espressif ESP-IDF
+components (Apache-2.0 and respective component licenses) and uses the ESP32
+ROM TJpgDec JPEG decoder (esp32/rom/tjpgd.h, ChaN / Espressif).
+
+As noted in the upstream README.md:
+  - The Apache License 2.0 does not cover the Jollybot avatar (esp32/avatar).
+  - Use of Muse SDK tokens and pairing with Muse services is subject to the
+    Meta Gadget SDK Terms: https://gadgets.muse.ai/sdk-terms
+
+===============================================================================
+TRADEMARK NOTICE (Apache License 2.0, Section 6)
+===============================================================================
+
+"Meta" and "Muse" are trademarks of Meta Platforms, Inc. This project is an
+independent community/personal hardware customization built using the open
+source Muse Gadget SDK and is not affiliated with, sponsored by, or endorsed
+by Meta Platforms, Inc.

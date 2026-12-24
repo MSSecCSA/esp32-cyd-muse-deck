@@ -12,6 +12,9 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Modified 2026 by Ben Moore (MSSecCSA): wired CONFIG_HOMEHUB_LED_BACKEND_CYD_DECK
+ * lifecycle, reply/state hooks, and CYD Desk Command Deck tool registration.
  */
 
 #include "muse_restart.h"

@@ -1,3 +1,20 @@
+<!--
+Copyright (c) 2026 Ben Moore (MSSecCSA)
+Built on Meta's Muse Gadget SDK (https://github.com/facebookincubator/muse-gadget-sdk).
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
 # CYD Desk Command Deck — Meta Muse Gadget SDK
 
 Custom firmware pushing the **ESP32-2432S028R ("Cheap Yellow Display" / CYD)** to its hardware limits using Meta's [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk) on **ESP-IDF v6.0.3** (no PSRAM required; ~73 KB internal SRAM / ~47 KB DMA free while connected over Noise/WebSocket).
@@ -127,3 +144,13 @@ uv run --with pyserial python .\tools\cyd_cli.py tz "EST5EDT,M3.2.0,M11.1.0"
 git fetch upstream
 git merge upstream/main
 ```
+
+---
+
+## License, Attribution & Terms
+
+- **License:** Licensed under the **Apache License, Version 2.0** — see [`LICENSE`](LICENSE).
+- **Upstream Attribution:** This repository is a derivative work based on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github.com/facebookincubator/muse-gadget-sdk), `Copyright (c) Meta Platforms, Inc. and affiliates.` See [`NOTICE`](NOTICE) for the full list of modified upstream files, added derivative files, and notices required under Apache-2.0 Section 4.
+- **Third-Party Licenses & Exclusions:** All upstream third-party licenses and attributions (including `minimp3`, Material Icons, fonts, codecs, `micro-ecc`, and build-time ESP-IDF components) are preserved in [`README.md#license`](README.md#license) and `esp32/devices/licenses/`. The CYD firmware also uses the ESP32 ROM TJpgDec decoder (`esp32/rom/tjpgd.h`, ChaN / Espressif). Per upstream [`README.md`](README.md), the Apache License 2.0 does not cover the [Jollybot avatar](esp32/avatar).
+- **Muse Gadget SDK Terms:** Before flashing or pairing a gadget with Muse, obtain an [SDK token](https://gadgets.muse.ai/settings/sdk-tokens) and review Meta's [Gadget SDK Terms](https://gadgets.muse.ai/sdk-terms).
+- **Trademarks:** "Meta" and "Muse" are trademarks of Meta Platforms, Inc. This is an independent community/personal hardware customization built on the open source Muse Gadget SDK and is not affiliated with, sponsored by, or endorsed by Meta Platforms, Inc.

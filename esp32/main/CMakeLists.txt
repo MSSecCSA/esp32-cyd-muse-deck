@@ -11,6 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Modified 2026 by Ben Moore (MSSecCSA): added cyd-deck board sources,
+# include directory, and FATFS/SDMMC/DAC/I2S component dependencies.
 
 set(GADGET_SRCS
     "main.c"

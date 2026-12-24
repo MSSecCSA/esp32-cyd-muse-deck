@@ -11,6 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+#
+# Modified 2026 by Ben Moore (MSSecCSA): added HOMEHUB_LED_BACKEND_CYD_DECK
+# Kconfig option for the ESP32-2432S028R CYD Desk Command Deck target.
 
 menu "ESP32 Device SDK"
 
