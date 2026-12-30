@@ -46,10 +46,11 @@
 
 static const char *TAG = "cyd.chat";
 
-#define SUB_LINE_MAX    8192
+#define SUB_LINE_MAX    4096
 #define CHAT_TIMEOUT_US (60LL * 1000000LL)
 #define SETTLE_US       (2500000LL)
-#define PTT_MAX_MS      12000
+#define PTT_MAX_MS      20000
+#define VOICE_SD_REL    "cyd/voice.wav"
 
 static SemaphoreHandle_t s_lock;
 static char s_node_id[64];
@@ -389,18 +390,25 @@ static void sketch_turn_task(void *arg) {
     vTaskDelete(NULL);
 }
 
-/* Streaming WAV header matching Meta's muse_chat_text.c (16 kHz mono 16-bit PCM) */
-static void make_streaming_wav_hdr(uint8_t h[44], uint32_t rate) {
+/* Standard 16 kHz mono 16-bit PCM WAV header with exact sizes */
+static void make_wav_hdr(uint8_t h[44], uint32_t rate, uint32_t data_bytes) {
+    uint32_t riff_sz = 36 + data_bytes;
+    uint32_t br = rate * 2;
     static const uint8_t tmpl[44] = {
-        'R','I','F','F', 0xFF,0xFF,0xFF,0xFF, 'W','A','V','E',
+        'R','I','F','F', 0,0,0,0, 'W','A','V','E',
         'f','m','t',' ', 16,0,0,0, 1,0, 1,0,
         0,0,0,0, 0,0,0,0, 2,0, 16,0,
-        'd','a','t','a', 0xFF,0xFF,0xFF,0xFF
+        'd','a','t','a', 0,0,0,0
     };
     memcpy(h, tmpl, 44);
-    uint32_t br = rate * 2;
-    h[24] = rate & 0xFF; h[25] = (rate >> 8) & 0xFF; h[26] = (rate >> 16) & 0xFF; h[27] = (rate >> 24) & 0xFF;
-    h[28] = br & 0xFF;   h[29] = (br >> 8) & 0xFF;   h[30] = (br >> 16) & 0xFF;   h[31] = (br >> 24) & 0xFF;
+    h[4]  = riff_sz & 0xFF;    h[5]  = (riff_sz >> 8) & 0xFF;
+    h[6]  = (riff_sz >> 16) & 0xFF; h[7]  = (riff_sz >> 24) & 0xFF;
+    h[24] = rate & 0xFF;       h[25] = (rate >> 8) & 0xFF;
+    h[26] = (rate >> 16) & 0xFF; h[27] = (rate >> 24) & 0xFF;
+    h[28] = br & 0xFF;         h[29] = (br >> 8) & 0xFF;
+    h[30] = (br >> 16) & 0xFF; h[31] = (br >> 24) & 0xFF;
+    h[40] = data_bytes & 0xFF; h[41] = (data_bytes >> 8) & 0xFF;
+    h[42] = (data_bytes >> 16) & 0xFF; h[43] = (data_bytes >> 24) & 0xFF;
 }
 
 static void ptt_voice_task(void *arg) {
@@ -414,32 +422,125 @@ static void ptt_voice_task(void *arg) {
         vTaskDelete(NULL);
         return;
     }
+
+    cyd_sd_info_t sdi;
+    cyd_sd_get_info(&sdi);
+    char wav_full[128];
+    if (!sdi.mounted || !cyd_sd_safe_path(VOICE_SD_REL, wav_full, sizeof(wav_full))) {
+        set_state(CYD_CHAT_ERROR, "Insert MicroSD for voice");
+        cyd_audio_play_sfx(CYD_SFX_ERROR);
+        s_turn_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
+
+    FILE *f = fopen(wav_full, "wb");
+    if (!f) {
+        set_state(CYD_CHAT_ERROR, "SD open voice.wav failed");
+        cyd_audio_play_sfx(CYD_SFX_ERROR);
+        s_turn_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
+
     if (!cyd_mic_start()) {
+        fclose(f);
         set_state(CYD_CHAT_ERROR, "INMP441 mic init failed");
         s_turn_busy = false;
         vTaskDelete(NULL);
         return;
     }
 
-    reset_rx();
-    s_rx.line_buf = malloc(SUB_LINE_MAX);
-    uint8_t *stage = malloc(1536);
-    char *b64 = malloc(2100);
-    if (!s_rx.line_buf || !stage || !b64) {
-        cyd_mic_stop();
-        free(stage); free(b64); reset_rx();
-        set_state(CYD_CHAT_ERROR, "Out of memory");
-        s_turn_busy = false;
-        vTaskDelete(NULL);
-        return;
-    }
+    /* Phase 1: Record directly to /sdcard/cyd/voice.wav (zero network RAM used!) */
+    uint8_t wav_hdr[44];
+    make_wav_hdr(wav_hdr, 16000, 0);
+    fwrite(wav_hdr, 1, sizeof(wav_hdr), f);
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     strlcpy(s_snap.prompt, "[Voice note]", sizeof(s_snap.prompt));
     s_snap.reply[0] = '\0';
     xSemaphoreGive(s_lock);
-    set_state(CYD_CHAT_RECORDING, "Listening (release to send)...");
+    set_state(CYD_CHAT_RECORDING, "REC 0.0s  (Tap STOP to send)");
 
+    int64_t t0 = esp_timer_get_time();
+    int64_t last_vu_ui_us = t0;
+    int max_peak = 0;
+    int vu_window_peak = 0;
+    uint32_t data_bytes = 0;
+    bool write_ok = true;
+
+    int16_t pcm[128];
+    while (write_ok && s_ptt_held && !s_ptt_cancel) {
+        int peak = 0;
+        size_t frames = cyd_mic_read(pcm, 128, &peak);
+        if (peak > max_peak) max_peak = peak;
+        if (peak > vu_window_peak) vu_window_peak = peak;
+
+        if (frames > 0) {
+            size_t nb = frames * sizeof(int16_t);
+            if (fwrite(pcm, 1, nb, f) != nb) {
+                write_ok = false;
+                break;
+            }
+            data_bytes += (uint32_t)nb;
+        }
+
+        int64_t now_us = esp_timer_get_time();
+        if ((now_us - last_vu_ui_us) >= 120000LL) {
+            last_vu_ui_us = now_us;
+            int tenths = (int)((now_us - t0) / 100000LL);
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_snap.mic_level_pct = vu_window_peak;
+            snprintf(s_snap.status_line, sizeof(s_snap.status_line),
+                     "REC %d.%ds  (Tap STOP to send)", tenths / 10, tenths % 10);
+            s_snap.seq++;
+            xSemaphoreGive(s_lock);
+            vu_window_peak = 0;
+        }
+        if ((now_us - t0) > (PTT_MAX_MS * 1000LL)) break;
+    }
+
+    /* Phase 2: Stop mic & free 100% of I2S DMA before touching Noise network! */
+    cyd_mic_stop();
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_snap.mic_level_pct = 0;
+    xSemaphoreGive(s_lock);
+
+    /* Patch exact WAV header sizes and close file */
+    make_wav_hdr(wav_hdr, 16000, data_bytes);
+    fseek(f, 0, SEEK_SET);
+    fwrite(wav_hdr, 1, sizeof(wav_hdr), f);
+    fclose(f);
+
+    int64_t dur_ms = (esp_timer_get_time() - t0) / 1000;
+    ESP_LOGI(TAG, "Recorded voice.wav: %lu B (%lld ms, peak=%d%%)",
+             (unsigned long)data_bytes, (long long)dur_ms, max_peak);
+
+    if (s_ptt_cancel || !write_ok || dur_ms < 300 || data_bytes < 6400) {
+        set_state(CYD_CHAT_IDLE, dur_ms < 300 ? "Tap TALK & speak >0.3s" : "Voice note cancelled");
+        s_turn_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
+
+    /* Phase 3: Paced upload from SD in small 768B->1024B base64 chunks (keeps DMA >30KB!) */
+    set_state(CYD_CHAT_SENDING, "Uploading voice to Muse...");
+    cyd_audio_play_sfx(CYD_SFX_SEND);
+
+    f = fopen(wav_full, "rb");
+    uint8_t *stage = malloc(768);
+    char *b64 = malloc(1056);
+    if (!f || !stage || !b64) {
+        if (f) fclose(f);
+        free(stage); free(b64);
+        set_state(CYD_CHAT_ERROR, "Low RAM for upload");
+        cyd_audio_play_sfx(CYD_SFX_ERROR);
+        s_turn_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
+
+    reset_rx();
     static const char *json_hdrs[] = { "Content-Type", "application/json", NULL };
     char head[256];
     int hlen = snprintf(head, sizeof(head),
@@ -448,84 +549,49 @@ static void ptt_voice_task(void *arg) {
         s_node_id);
 
     s_rx.post_id = noise_ctrl_req_open("POST", "/chat/stream", json_hdrs, false, post_cb, NULL);
-    bool ok = s_rx.post_id && noise_ctrl_req_send(s_rx.post_id, head, (size_t)hlen, false, 3000);
+    bool ok = s_rx.post_id && noise_ctrl_req_send(s_rx.post_id, head, (size_t)hlen, false, 4000);
 
-    make_streaming_wav_hdr(stage, 16000);
-    size_t stage_len = 44;
-    int64_t t0 = esp_timer_get_time();
-    int max_peak = 0;
-    size_t total_frames = 0;
-
-    int16_t pcm[128];
-    while (ok && s_ptt_held && !s_ptt_cancel) {
-        int peak = 0;
-        size_t frames = cyd_mic_read(pcm, 128, &peak);
-        if (peak > max_peak) max_peak = peak;
-        total_frames += frames;
-
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        s_snap.mic_level_pct = peak;
-        s_snap.seq++;
-        xSemaphoreGive(s_lock);
-
-        const uint8_t *p = (const uint8_t *)pcm;
-        size_t n = frames * 2;
-        while (ok && n > 0) {
-            size_t take = (1536 - stage_len) < n ? (1536 - stage_len) : n;
-            memcpy(stage + stage_len, p, take);
-            stage_len += take;
-            p += take;
-            n -= take;
-            if (stage_len == 1536) {
-                size_t olen = 0;
-                mbedtls_base64_encode((unsigned char *)b64, 2100, &olen, stage, stage_len);
-                ok = noise_ctrl_req_send(s_rx.post_id, b64, olen, false, 1500);
-                stage_len = 0;
-            }
-        }
-        if ((esp_timer_get_time() - t0) > (PTT_MAX_MS * 1000LL)) break;
-    }
-
-    cyd_mic_stop();
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_snap.mic_level_pct = 0;
-    xSemaphoreGive(s_lock);
-
-    int64_t dur_ms = (esp_timer_get_time() - t0) / 1000;
-    if (s_ptt_cancel || dur_ms < 300 || !ok) {
-        free(stage); free(b64); reset_rx();
-        set_state(CYD_CHAT_IDLE, dur_ms < 300 ? "Hold to talk (>0.3s)" : "Voice note cancelled");
-        s_turn_busy = false;
-        vTaskDelete(NULL);
-        return;
-    }
-
-    if (max_peak == 0 && total_frames > 1600) {
-        ESP_LOGW(TAG, "INMP441 recorded digital silence (mic not wired yet?)");
-    }
-
-    /* Open subscription BEFORE sending final voice-note chunk */
-    s_rx.sub_id = noise_ctrl_req_open("POST", "/chat/subscribe", json_hdrs, false, sub_cb, NULL);
-    ok = s_rx.sub_id && noise_ctrl_req_send(s_rx.sub_id, "{}", 2, true, 3000);
-    if (ok) {
+    size_t sent_bytes = 0;
+    uint32_t total_file = data_bytes + 44;
+    while (ok) {
+        size_t got = fread(stage, 1, 768, f);
+        if (got == 0) break;
         size_t olen = 0;
-        if (stage_len > 0) {
-            mbedtls_base64_encode((unsigned char *)b64, 2048, &olen, stage, stage_len);
+        mbedtls_base64_encode((unsigned char *)b64, 1056, &olen, stage, got);
+        ok = noise_ctrl_req_send(s_rx.post_id, b64, olen, false, 5000);
+        if (!ok) {
+            ESP_LOGW(TAG, "Voice upload chunk failed at %u/%lu B",
+                     (unsigned)sent_bytes, (unsigned long)total_file);
+            break;
         }
-        static const char tail[] = "\"}]}";
-        memcpy(b64 + olen, tail, sizeof(tail) - 1);
-        olen += sizeof(tail) - 1;
-        ok = noise_ctrl_req_send(s_rx.post_id, b64, olen, true, 3000);
+        sent_bytes += got;
+        /* Gentle pacing lets Noise task flush each 1 KB frame without filling REQ_QUEUE_BYTES */
+        vTaskDelay(pdMS_TO_TICKS(18));
     }
 
+    fclose(f);
     free(stage);
     free(b64);
+
+    /* Open subscription BEFORE sending final closing JSON bytes */
+    if (ok) {
+        s_rx.line_buf = malloc(SUB_LINE_MAX);
+        if (!s_rx.line_buf) {
+            ok = false;
+        } else {
+            s_rx.sub_id = noise_ctrl_req_open("POST", "/chat/subscribe", json_hdrs, false, sub_cb, NULL);
+            ok = s_rx.sub_id && noise_ctrl_req_send(s_rx.sub_id, "{}", 2, true, 4000);
+            if (ok) {
+                static const char tail[] = "\"}]}";
+                ok = noise_ctrl_req_send(s_rx.post_id, tail, sizeof(tail) - 1, true, 5000);
+            }
+        }
+    }
 
     if (!ok) {
         set_state(CYD_CHAT_ERROR, "Voice upload failed");
         cyd_audio_play_sfx(CYD_SFX_ERROR);
     } else {
-        cyd_audio_play_sfx(CYD_SFX_SEND);
         wait_for_reply_loop();
     }
 

@@ -57,7 +57,7 @@ Built on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github
 | 🎛️ **4-Tab Touch Command Deck** | **`DECK`** (6 customizable macro tiles + push-to-talk + full-screen reply reader), **`CARD`** (320×240 JPEGs, rich notifications, Pomodoro/Focus Timer, offline SD gallery), **`DRAW`** (touch sketchpad uploaded directly to your Muse VM), and **`SYS`** (telemetry, 3-point touch calibration, clock, RGB/audio tests). |
 | 💾 **USB-Accessible MicroSD Vault** | Supports FAT32 cards up to 512 GB (`LX512` tested) with in-place FAT32 formatting, bidirectional Muse VM file sync, and direct USB file/image pushing via `tools/cyd_cli.py` — **never pull the SD card again**. |
 | 💡 **Smart Lighting & Display Polish** | Flicker-free HUD rail, NVS-persisted `BGR`/`RGB` + rotation + 3-point auto-axis touch calibration, rear RGB mood halo, and LCD edge-bleed-compensated front LDR (`0 dB` ADC curve) for smooth auto-dimming. |
-| 🔊 **Plug-In Speaker & Voice Notes** | Onboard `SC8002B` amp (`GPIO26`) for chimes & SD WAV playback + independent `I2S_NUM_1` bus (`CN1`+`P3`) for an **INMP441 MEMS microphone** with live VU meter and push-to-talk voice prompts. |
+| 🔊 **Plug-In Speaker & Voice Notes** | Zero-DMA `dac_oneshot` + 16 kHz `gptimer` audio on `SC8002B` (`GPIO26`) for pop-free chimes & SD WAV playback, plus an **INMP441 I2S MEMS mic** (`I2S_NUM_1`) with DC-blocking HPF, soft limiter, and SD-buffered tap-or-hold voice notes up to 20 s (`STOP & SEND`). |
 
 ---
 
@@ -131,8 +131,8 @@ Unlock **push-to-talk voice notes**, **notification chimes**, **Focus Timer alar
 | **MicroSD Card Vault** | `SPI3_HOST` (VSPI 16 MHz) | `SCK=18, MOSI=23, MISO=19, CS=5` | FAT32 mounted at `/sdcard` |
 | **Rear RGB LED Halo** | `LEDC1` (active-low PWM) | `R=4, G=16, B=17` | Link status, Muse `led.set`, and HA MQTT light entity |
 | **Front Ambient LDR** | `ADC1_CH6` (`0 dB` atten) | `GPIO34` | LCD edge-bleed compensated (`0..1050 → 100%..0%`) |
-| **Onboard Speaker Amp (`SC8002B`)** | `DAC CH1` | `GPIO26` → `SPK` 2-pin PH1.25 | Direct Waveshare 2030 plug-in |
-| **INMP441 I2S MEMS Mic** | `I2S_NUM_1` (16 kHz mono) | `SCK=27 (CN1), WS=22 (CN1), SD=35 (P3)` | Tie mic `L/R` to `GND` (`CN1`) |
+| **Onboard Speaker Amp (`SC8002B`)** | `DAC_CHAN_1` (`dac_oneshot` + `gptimer`) | `GPIO26` → `SPK` 2-pin PH1.25 | Zero-DMA 16 kHz ISR + 12 ms anti-pop ramp; Waveshare 2030 plug-in |
+| **INMP441 I2S MEMS Mic** | `I2S_NUM_1` (16 kHz mono) | `SCK=27 (CN1), WS=22 (CN1), SD=35 (P3), L/R=GND (P3)` | 1-to-1 wiring via `CN1`+`P3` (no Y-splice); 20 Hz HPF + soft limiter |
 | **BOOT Button** | GPIO | `GPIO0` | Tap to confirm pairing; hold 5 s to reset Wi-Fi & pairing |
 
 </details>

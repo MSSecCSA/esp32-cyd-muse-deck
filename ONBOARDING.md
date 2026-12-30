@@ -138,14 +138,11 @@ Want voice notes (**HOLD TALK** push-to-talk), notification chimes, and Focus Ti
 
 1. **Speaker (Plug-and-Play):** Plug a **Waveshare 2030 Cavity Speaker (Type B, 8Ω 2W, 2-pin PH1.25)** directly into the CYD's 2-pin `SPK` header (driven by the onboard SC8002B amp on `GPIO26`).
    - Test from USB: `uv run --with pyserial python .\tools\cyd_cli.py beep`
-2. **INMP441 I2S MEMS Microphone:** Connect using **4-pin JST MX 1.25mm** pigtails to `CN1` and `P3`:
-   - `VDD` → `3.3V` (`CN1`)
-   - `GND` & `L/R` → `GND` (`CN1`) *(ties mic to Left channel)*
-   - `SCK` → `GPIO27` (`CN1`)
-   - `WS` → `GPIO22` (`CN1`)
-   - `SD` → `GPIO35` (`P3`)
-   - **Important:** Leave `GPIO21` on `P3` **disconnected** — it drives the LCD backlight!
-   - Test on-device: open the **`SYS`** tab → tap **`MIC`** (3 s live VU bar test), or hold **`HOLD TALK`** on the **`DECK`** tab.
+2. **INMP441 I2S MEMS Microphone (1-to-1 Wiring, Zero Y-Splicing):** Connect using **two 4-pin JST MX 1.25mm** pigtails to `CN1` and `P3` *(follow PCB silkscreen labels — pigtail wire colors vary; many packs put Yellow on `3.3V` and Red on `IO22`!)*:
+   - **`CN1` → INMP441:** `3.3V` → `VDD`, `GND` → `GND`, `IO27` → `SCK`, `IO22` → `WS`
+   - **`P3` → INMP441:** `IO35` → `SD`, `GND` → `L/R` *(uses `P3`'s spare `GND` to tie Left channel with no Y-splice!)*
+   - **Important:** Tape off or isolate **`IO21`** (LCD backlight!) and the unused **`IO22`** wire on `P3` so they cannot short.
+   - **Test:** Open **`SYS`** → tap **`MIC`** (6 s live VU bar test), then on **`DECK`** tap **`HOLD TALK`** once (turns red **`STOP & SEND`** for hands-free recording up to 20 s to `/sdcard/cyd/voice.wav`), speak a full sentence, and tap **`STOP & SEND`** to send to Muse!
 
 ---
 

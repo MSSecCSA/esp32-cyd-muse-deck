@@ -255,18 +255,19 @@ static void publish_ha_discovery(int fd) {
     snprintf(s_json_buf, MQTT_JSON_CAP,
              "{\"name\":\"RGB Halo\",\"uniq_id\":\"%s_rgb\",\"schema\":\"json\","
              "\"stat_t\":\"%s/rgb/state\",\"cmd_t\":\"%s/rgb/set\","
-             "\"sup_clrm\":[\"rgb\"],\"fx\":true,"
+             "\"sup_clrm\":[\"rgb\"],\"effect\":true,"
              "\"fx_list\":[\"auto\",\"solid\",\"breathe\",\"blink\",\"rainbow\"],"
              "\"ic\":\"mdi:led-strip-variant\",%s,%s}",
              s_dev_id, s_base, s_base, avty, dev);
     mqtt_publish(fd, topic, s_json_buf, true);
 
-    /* 6. LCD Backlight (JSON Light with brightness 1..100) */
+    /* 6. LCD Backlight (JSON Light with brightness 5..100) */
     snprintf(topic, sizeof(topic), "homeassistant/light/%s/backlight/config", s_dev_id);
     snprintf(s_json_buf, MQTT_JSON_CAP,
              "{\"name\":\"Screen Backlight\",\"uniq_id\":\"%s_bl\",\"schema\":\"json\","
              "\"stat_t\":\"%s/backlight/state\",\"cmd_t\":\"%s/backlight/set\","
-             "\"bri\":true,\"bri_scl\":100,\"ic\":\"mdi:monitor-shimmer\",%s,%s}",
+             "\"sup_clrm\":[\"brightness\"],\"brightness\":true,\"bri_scl\":100,"
+             "\"ic\":\"mdi:monitor-shimmer\",%s,%s}",
              s_dev_id, s_base, s_base, avty, dev);
     mqtt_publish(fd, topic, s_json_buf, true);
 
@@ -354,7 +355,7 @@ static void publish_all_states(int fd) {
     cyd_hw_led_get_state(&r, &g, &b, &pat);
     snprintf(topic, sizeof(topic), "%s/rgb/state", s_base);
     snprintf(s_json_buf, MQTT_JSON_CAP,
-             "{\"state\":\"%s\",\"color\":{\"r\":%u,\"g\":%u,\"b\":%u},\"effect\":\"%s\"}",
+             "{\"state\":\"%s\",\"color_mode\":\"rgb\",\"color\":{\"r\":%u,\"g\":%u,\"b\":%u},\"effect\":\"%s\"}",
              (pat == CYD_LED_OFF) ? "OFF" : "ON", r, g, b,
              (pat == CYD_LED_OFF) ? "auto" : led_pat_name(pat));
     mqtt_publish(fd, topic, s_json_buf, false);
@@ -362,7 +363,7 @@ static void publish_all_states(int fd) {
     /* Backlight state */
     snprintf(topic, sizeof(topic), "%s/backlight/state", s_base);
     snprintf(s_json_buf, MQTT_JSON_CAP,
-             "{\"state\":\"%s\",\"brightness\":%d}",
+             "{\"state\":\"%s\",\"color_mode\":\"brightness\",\"brightness\":%d}",
              ldr.backlight_pct > 5 ? "ON" : "OFF", ldr.backlight_pct);
     mqtt_publish(fd, topic, s_json_buf, false);
 
@@ -402,7 +403,10 @@ static void handle_inbound_publish(const char *topic, const char *payload) {
 
     if (strcmp(sub, "rgb/set") == 0) {
         cJSON *root = cJSON_Parse(payload);
-        if (!root) return;
+        if (!root) {
+            ESP_LOGW(TAG, "Invalid JSON on rgb/set: %.96s", payload);
+            return;
+        }
         const char *st = cJSON_GetStringValue(cJSON_GetObjectItem(root, "state"));
         const char *fx = cJSON_GetStringValue(cJSON_GetObjectItem(root, "effect"));
         cJSON *col = cJSON_GetObjectItem(root, "color");
@@ -440,7 +444,10 @@ static void handle_inbound_publish(const char *topic, const char *payload) {
 
     if (strcmp(sub, "backlight/set") == 0) {
         cJSON *root = cJSON_Parse(payload);
-        if (!root) return;
+        if (!root) {
+            ESP_LOGW(TAG, "Invalid JSON on backlight/set: %.96s", payload);
+            return;
+        }
         const char *st = cJSON_GetStringValue(cJSON_GetObjectItem(root, "state"));
         cJSON *bri = cJSON_GetObjectItem(root, "brightness");
         if (st && strcasecmp(st, "OFF") == 0) {

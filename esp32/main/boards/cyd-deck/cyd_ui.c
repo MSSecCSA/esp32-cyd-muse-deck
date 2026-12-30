@@ -636,12 +636,12 @@ static void render_tab_deck(void) {
     draw_box(6, 28, SCR_W - 12, 76, COL_SURFACE, card_border);
 
     if (chat->state == CYD_CHAT_RECORDING) {
-        draw_text(14, 36, "RECORDING VOICE NOTE...", 1, COL_RED, COL_SURFACE);
-        draw_text(14, 50, "Release HOLD TALK to send to Muse", 1, COL_MUTED, COL_SURFACE);
-        draw_box(14, 68, SCR_W - 28, 22, COL_BG, COL_BORDER);
+        draw_text(14, 35, chat->status_line[0] ? chat->status_line : "RECORDING VOICE NOTE...", 1, COL_RED, COL_SURFACE);
+        draw_text(14, 49, "Speak now - tap STOP & SEND when done", 1, COL_MUTED, COL_SURFACE);
+        draw_box(14, 67, SCR_W - 28, 22, COL_BG, COL_BORDER);
         int bw = (SCR_W - 32) * chat->mic_level_pct / 100;
-        uint16_t vu_col = chat->mic_level_pct > 75 ? COL_RED : (chat->mic_level_pct > 40 ? COL_AMBER : COL_GREEN);
-        if (bw > 0) fill_rect(16, 70, bw, 18, vu_col);
+        uint16_t vu_col = chat->mic_level_pct > 82 ? COL_RED : (chat->mic_level_pct > 45 ? COL_AMBER : COL_GREEN);
+        if (bw > 0) fill_rect(16, 69, bw, 18, vu_col);
     } else if (chat->reply[0]) {
         draw_text(12, 33, chat->status_line, 1, COL_CYAN, COL_SURFACE);
         draw_text(SCR_W - 72, 33, "[EXPAND]", 1, COL_MUTED, COL_SURFACE);
@@ -666,10 +666,13 @@ static void render_tab_deck(void) {
         int row = i / 3;
         int bx = 6 + col * (bw + gap_x);
         int by = 108 + row * (bh + gap_y);
-        uint16_t accent = s_buttons[i].color565 ? s_buttons[i].color565 : COL_CYAN;
-        draw_box(bx, by, bw, bh, COL_SURFACE, accent);
+        bool is_rec_btn = s_buttons[i].is_ptt && (chat->state == CYD_CHAT_RECORDING);
+        uint16_t accent = is_rec_btn ? COL_RED : (s_buttons[i].color565 ? s_buttons[i].color565 : COL_CYAN);
+        uint16_t bg = is_rec_btn ? COL_RED : COL_SURFACE;
+        uint16_t fg = is_rec_btn ? COL_BG : COL_TEXT;
+        draw_box(bx, by, bw, bh, bg, accent);
         fill_rect(bx + 1, by + 1, bw - 2, 4, accent);
-        draw_text_centered(bx, by + 5, bw, bh - 6, s_buttons[i].label, 1, COL_TEXT, COL_SURFACE);
+        draw_text_centered(bx, by + 5, bw, bh - 6, is_rec_btn ? "STOP & SEND" : s_buttons[i].label, 1, fg, bg);
     }
 }
 
@@ -1212,10 +1215,10 @@ static void handle_tap(int x, int y) {
                 case 2: /* Speaker Beep Test */
                     cyd_audio_play_sfx(CYD_SFX_ALERT);
                     break;
-                case 3: /* 3s INMP441 Mic Test */
+                case 3: /* 6s INMP441 Mic Test */
                     if (cyd_mic_start()) {
                         s_mic_testing = true;
-                        s_mic_test_end_us = esp_timer_get_time() + 3000000LL;
+                        s_mic_test_end_us = esp_timer_get_time() + 6000000LL;
                     }
                     break;
                 case 4: /* Rotate 180 */
@@ -1252,6 +1255,9 @@ static void ui_task(void *arg) {
     (void)arg;
     bool was_pressed = false;
     bool ptt_active = false;
+    bool ptt_latched = false;
+    bool ptt_stop_tap = false;
+    int64_t ptt_down_us = 0;
     int release_ticks = 0;
     int press_x = 0, press_y = 0;
     uint16_t press_rx = 0, press_ry = 0;
@@ -1263,7 +1269,12 @@ static void ui_task(void *arg) {
     for (;;) {
         int64_t now = esp_timer_get_time();
 
-        /* 1. Poll Touch (settled coordinate capture + 2-tick release debounce) */
+        /* Clear latched state if recording hit max duration on its own */
+        if (ptt_latched && s_ui_chat.state != CYD_CHAT_RECORDING && (now - ptt_down_us) > 500000LL) {
+            ptt_latched = false;
+        }
+
+        /* 1. Poll Touch (settled coordinate capture + forgiving PTT release debounce) */
         cyd_touch_point_t pt;
         bool down = cyd_hw_touch_read(&pt, s_rot180);
 
@@ -1278,8 +1289,14 @@ static void ui_task(void *arg) {
             s_last_sx = -1;
             s_last_sy = -1;
             touch_activity();
-            if (point_is_ptt(pt.x, pt.y)) {
+            if (ptt_latched) {
+                /* Second tap while latched stops recording & sends full sentence! */
+                cyd_chat_ptt_stop();
+                ptt_latched = false;
+                ptt_stop_tap = true;
+            } else if (point_is_ptt(pt.x, pt.y)) {
                 ptt_active = cyd_chat_ptt_start();
+                ptt_down_us = now;
             }
         } else if (down && was_pressed) {
             release_ticks = 0;
@@ -1305,17 +1322,27 @@ static void ui_task(void *arg) {
             }
         } else if (!down && was_pressed) {
             release_ticks++;
-            if (release_ticks >= 2) {
+            /* Hold-to-talk uses forgiving 350ms debounce (~23 ticks) against resistive Z dips */
+            int need_ticks = (ptt_active && (now - ptt_down_us) >= 600000LL) ? 23 : 2;
+            if (release_ticks >= need_ticks) {
                 was_pressed = false;
                 release_ticks = 0;
                 best_z = 0;
                 s_last_sx = -1;
                 s_last_sy = -1;
-                if (s_cal_step > 0) {
+                if (ptt_stop_tap) {
+                    ptt_stop_tap = false;
+                } else if (s_cal_step > 0) {
                     handle_calibration_tap(press_rx, press_ry);
                 } else if (ptt_active) {
-                    cyd_chat_ptt_stop();
+                    int64_t held_us = now - ptt_down_us;
                     ptt_active = false;
+                    if (held_us < 600000LL) {
+                        /* Quick tap (<0.6s): latch hands-free recording until next tap! */
+                        ptt_latched = true;
+                    } else {
+                        cyd_chat_ptt_stop();
+                    }
                 } else if (!(s_tab == CYD_TAB_DRAW && !s_clock_mode && !s_avatar_mode && !s_image_mode &&
                              !s_reader_mode && press_y >= SKETCH_Y && press_y < SKETCH_Y + SKETCH_H)) {
                     handle_tap(press_x, press_y);

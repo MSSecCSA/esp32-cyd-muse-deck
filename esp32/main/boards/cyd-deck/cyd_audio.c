@@ -80,6 +80,8 @@ static int s_volume_pct = 75;
 static SemaphoreHandle_t s_mic_lock;
 static i2s_chan_handle_t s_mic_rx;
 static bool s_mic_active;
+static int32_t s_hp_prev_x;
+static int32_t s_hp_prev_y;
 
 /* ---- Speaker (DAC CH1 = GPIO26 via dac_oneshot + gptimer ISR) ---- */
 
@@ -474,8 +476,8 @@ bool cyd_mic_start(void) {
     }
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_1, I2S_ROLE_MASTER);
-    chan_cfg.dma_desc_num = 4;
-    chan_cfg.dma_frame_num = 256;
+    chan_cfg.dma_desc_num = 3;
+    chan_cfg.dma_frame_num = 128;
     chan_cfg.auto_clear = true;
 
     esp_err_t err = i2s_new_channel(&chan_cfg, NULL, &s_mic_rx);
@@ -509,6 +511,15 @@ bool cyd_mic_start(void) {
         s_mic_rx = NULL;
         xSemaphoreGive(s_mic_lock);
         return false;
+    }
+
+    s_hp_prev_x = 0;
+    s_hp_prev_y = 0;
+    /* Discard ~80 ms of INMP441 power-up settling transient so recording starts clean */
+    int32_t discard[128];
+    for (int i = 0; i < 10; i++) {
+        size_t br = 0;
+        (void)i2s_channel_read(s_mic_rx, discard, sizeof(discard), &br, pdMS_TO_TICKS(25));
     }
 
     s_mic_active = true;
@@ -550,16 +561,25 @@ size_t cyd_mic_read(int16_t *out_pcm, size_t max_frames, int *peak_pct) {
     size_t frames = bytes_read / sizeof(int32_t);
     int32_t peak = 0;
     for (size_t i = 0; i < frames; i++) {
-        /* INMP441 24-bit sample left-aligned in 32-bit word; shift right 14 gives ~4x voice gain */
-        int32_t s = raw[i] >> 14;
-        if (s > 32767) s = 32767;
-        if (s < -32768) s = -32768;
-        out_pcm[i] = (int16_t)s;
-        int32_t a = s < 0 ? -s : s;
+        /* INMP441 24-bit left-aligned in 32-bit word: >> 15 gives clean +6 dB voice gain */
+        int32_t x = raw[i] >> 15;
+        /* 1st-order DC-blocking high-pass filter (~20 Hz cutoff at 16 kHz) removes MEMS DC bias */
+        int32_t y = x - s_hp_prev_x + ((s_hp_prev_y * 253) >> 8);
+        s_hp_prev_x = x;
+        s_hp_prev_y = y;
+
+        /* Soft-knee limiter above +/-24000 prevents harsh digital clipping on loud syllables */
+        if (y > 24000) y = 24000 + ((y - 24000) >> 2);
+        else if (y < -24000) y = -24000 + ((y + 24000) >> 2);
+        if (y > 32000) y = 32000;
+        if (y < -32000) y = -32000;
+
+        out_pcm[i] = (int16_t)y;
+        int32_t a = y < 0 ? -y : y;
         if (a > peak) peak = a;
     }
     if (peak_pct) {
-        int p = (int)(peak * 100 / 24000);
+        int p = (int)(peak * 100 / 28000);
         if (p > 100) p = 100;
         *peak_pct = p;
     }

@@ -313,7 +313,7 @@ def main() -> int:
     p_sp.add_argument("--force", action="store_true", help="Force re-extraction even if updated_ms matches cached poses")
     p_mq = sub.add_parser("mqtt", help="Configure or check Home Assistant MQTT Auto-Discovery")
     p_mq.add_argument("--host", help="MQTT broker IP/hostname (saved to NVS)")
-    p_mq.add_argument("--port", type=int, default=1883, help="MQTT broker port (default 1883)")
+    p_mq.add_argument("--port", dest="mqtt_port", type=int, default=1883, help="MQTT broker port (default 1883)")
     p_mq.add_argument("--user", default="", help="Optional MQTT username")
     p_mq.add_argument("--password", default="", help="Optional MQTT password")
     p_mq.add_argument("--off", action="store_true", help="Disable MQTT and clear saved broker")
@@ -389,7 +389,7 @@ def main() -> int:
             if args.off:
                 for l in send_cmd(ser, "cyd.mqtt=off"): print(l)
             elif args.host:
-                spec = f"{args.host},{args.port},{args.user},{args.password}"
+                spec = f"{args.host},{args.mqtt_port},{args.user},{args.password}"
                 for l in send_cmd(ser, f"cyd.mqtt={spec}"): print(l)
             else:
                 for l in send_cmd(ser, "cyd.mqtt?"): print(l)
