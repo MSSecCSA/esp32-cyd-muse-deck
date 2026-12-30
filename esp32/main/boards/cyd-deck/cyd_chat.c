@@ -27,6 +27,7 @@
 #include "cyd_chat.h"
 #include "cyd_audio.h"
 #include "cyd_hw.h"
+#include "cyd_mqtt.h"
 #include "cyd_sd.h"
 #include "cyd_ui.h"
 #include "identity.h"
@@ -228,6 +229,19 @@ static void reset_rx(void) {
     memset(&s_rx, 0, sizeof(s_rx));
 }
 
+static void emit_reply_event(const char *reply) {
+    if (!reply || !reply[0]) return;
+    /* Emit single-line @cyd.reply for USB companions (e.g. Pi Zero 2 W TTS daemon) */
+    fputs("@cyd.reply ", stdout);
+    for (const char *p = reply; *p; p++) {
+        putchar((*p == '\n' || *p == '\r') ? ' ' : *p);
+    }
+    putchar('\n');
+    fflush(stdout);
+    /* Also publish to HA MQTT cyd/<id>/reply for LAN TTS automations */
+    cyd_mqtt_publish_reply(reply);
+}
+
 static void wait_for_reply_loop(void) {
     int64_t t_start = esp_timer_get_time();
     bool ack_parsed = false;
@@ -266,6 +280,7 @@ static void wait_for_reply_loop(void) {
             set_state(CYD_CHAT_REPLY_READY, "Reply from Muse");
             cyd_audio_play_sfx(CYD_SFX_REPLY);
             cyd_sd_append_chat_log("muse", s_rx.reply_buf);
+            emit_reply_event(s_rx.reply_buf);
             break;
         }
 
@@ -273,6 +288,7 @@ static void wait_for_reply_loop(void) {
             set_state(CYD_CHAT_REPLY_READY, "Reply from Muse");
             cyd_audio_play_sfx(CYD_SFX_REPLY);
             cyd_sd_append_chat_log("muse", s_rx.reply_buf);
+            emit_reply_event(s_rx.reply_buf);
             break;
         }
 
@@ -662,6 +678,10 @@ void cyd_chat_ptt_stop(void) {
 void cyd_chat_ptt_cancel(void) {
     s_ptt_cancel = true;
     s_ptt_held = false;
+}
+
+bool cyd_chat_is_recording(void) {
+    return s_ptt_held && s_snap.state == CYD_CHAT_RECORDING;
 }
 
 void cyd_chat_get_snapshot(cyd_chat_snapshot_t *out) {

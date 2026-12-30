@@ -74,6 +74,7 @@ static volatile bool s_reload_req = false;
 static volatile bool s_state_dirty = true;
 static volatile bool s_task_running = false;
 static char s_pending_btn[64] = {0};
+static char *s_pending_reply = NULL;
 
 /* Allocated only while MQTT broker is configured (0 bytes RAM when unconfigured!) */
 static uint8_t *s_tx = NULL;
@@ -550,6 +551,31 @@ static void handle_inbound_publish(const char *topic, const char *payload) {
         s_state_dirty = true;
         return;
     }
+
+    if (strcmp(sub, "audio/set") == 0 && payload[0]) {
+        if (strncmp(payload, "http://", 7) == 0) {
+            cyd_audio_play_url(payload);
+        } else {
+            cyd_audio_play_wav(payload);
+        }
+        return;
+    }
+
+    if (strcmp(sub, "ptt/set") == 0 && payload[0]) {
+        if (strcasecmp(payload, "start") == 0) {
+            cyd_ui_set_tab(CYD_TAB_DECK);
+            cyd_chat_ptt_start();
+        } else if (strcasecmp(payload, "stop") == 0) {
+            cyd_chat_ptt_stop();
+        } else if (strcasecmp(payload, "cancel") == 0) {
+            cyd_chat_ptt_cancel();
+        } else if (strcasecmp(payload, "toggle") == 0) {
+            if (cyd_chat_is_recording()) cyd_chat_ptt_stop();
+            else { cyd_ui_set_tab(CYD_TAB_DECK); cyd_chat_ptt_start(); }
+        }
+        s_state_dirty = true;
+        return;
+    }
 }
 
 /* Read one MQTT packet if available on socket. Returns: 1=ok, 0=none ready, -1=error/closed */
@@ -701,20 +727,32 @@ static void mqtt_task(void *arg) {
 
             int64_t now = esp_timer_get_time();
 
-            /* Flush any Deck button HA trigger */
+            /* Flush any Deck button HA trigger or completed Muse reply */
             char btn[64] = {0};
+            char *rep = NULL;
             if (s_lock) {
                 xSemaphoreTake(s_lock, portMAX_DELAY);
                 if (s_pending_btn[0]) {
                     strlcpy(btn, s_pending_btn, sizeof(btn));
                     s_pending_btn[0] = '\0';
                 }
+                if (s_pending_reply) {
+                    rep = s_pending_reply;
+                    s_pending_reply = NULL;
+                }
                 xSemaphoreGive(s_lock);
             }
             if (btn[0]) {
                 char btopic[64];
                 snprintf(btopic, sizeof(btopic), "%s/button", s_base);
-                if (!mqtt_publish(fd, btopic, btn, false)) break;
+                if (!mqtt_publish(fd, btopic, btn, false)) { free(rep); break; }
+            }
+            if (rep) {
+                char rtopic[64];
+                snprintf(rtopic, sizeof(rtopic), "%s/reply", s_base);
+                bool rok = mqtt_publish(fd, rtopic, rep, false);
+                free(rep);
+                if (!rok) break;
             }
 
             /* Publish state on change or periodic interval */
@@ -796,6 +834,21 @@ bool cyd_mqtt_publish_button(const char *action) {
     if (!action || !action[0] || !s_lock || !s_connected) return false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     strlcpy(s_pending_btn, action, sizeof(s_pending_btn));
+    xSemaphoreGive(s_lock);
+    return true;
+}
+
+bool cyd_mqtt_publish_reply(const char *text) {
+    if (!text || !text[0] || !s_lock || !s_connected) return false;
+    size_t len = strlen(text);
+    if (len > 900) len = 900; /* Fits comfortably inside MQTT_TX_CAP (1152 B) */
+    char *copy = malloc(len + 1);
+    if (!copy) return false;
+    memcpy(copy, text, len);
+    copy[len] = '\0';
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    free(s_pending_reply);
+    s_pending_reply = copy;
     xSemaphoreGive(s_lock);
     return true;
 }

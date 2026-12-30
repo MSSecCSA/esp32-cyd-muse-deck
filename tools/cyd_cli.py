@@ -284,6 +284,14 @@ def main() -> int:
     p_tok.add_argument("token", help="SDK token from gadgets.muse.ai")
 
     sub.add_parser("beep", help="Play speaker test chime")
+    p_wav = sub.add_parser("wav", help="Play a PCM WAV already on microSD (e.g. cyd/audio/tts.wav)")
+    p_wav.add_argument("sd_path")
+    p_url = sub.add_parser("play-url", help="Fetch a plain LAN http:// WAV to microSD and play on speaker")
+    p_url.add_argument("url", help="Plain LAN http:// URL serving a 16kHz PCM WAV")
+    p_vol = sub.add_parser("vol", help="Set and save speaker volume (0-100)")
+    p_vol.add_argument("val", type=int)
+    p_ptt = sub.add_parser("ptt", help="Remote push-to-talk trigger: start|stop|toggle|cancel")
+    p_ptt.add_argument("action", choices=["start", "stop", "toggle", "cancel"])
     p_not = sub.add_parser("notify", help="Display a test notification card")
     p_not.add_argument("text", help="Notification body text")
     p_led = sub.add_parser("led", help="Set RGB LED: r,g,b,pattern")
@@ -358,6 +366,14 @@ def main() -> int:
             for l in send_cmd(ser, f"sdk_token={args.token}", timeout_s=5.0): print(l)
         elif args.cmd == "beep":
             for l in send_cmd(ser, "cyd.beep"): print(l)
+        elif args.cmd == "wav":
+            for l in send_cmd(ser, f"cyd.wav={args.sd_path}"): print(l)
+        elif args.cmd == "play-url":
+            for l in send_cmd(ser, f"cyd.play_url={args.url}"): print(l)
+        elif args.cmd == "vol":
+            for l in send_cmd(ser, f"cyd.vol={args.val}"): print(l)
+        elif args.cmd == "ptt":
+            for l in send_cmd(ser, f"cyd.ptt={args.action}"): print(l)
         elif args.cmd == "notify":
             for l in send_cmd(ser, f"cyd.notify={args.text}"): print(l)
         elif args.cmd == "led":

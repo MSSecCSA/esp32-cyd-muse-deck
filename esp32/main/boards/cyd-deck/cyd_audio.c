@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "driver/dac_oneshot.h"
 #include "driver/gpio.h"
@@ -40,19 +41,22 @@
 #include "driver/i2s_std.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "hal/dac_ll.h"
+#include "lwip/netdb.h"
+#include "lwip/sockets.h"
 
 static const char *TAG = "cyd.audio";
 
-/* 1 MHz timer / 62 ticks = 16,129 Hz exact sample rate (zero DMA RAM) */
-#define DAC_TIMER_RES_HZ  1000000
-#define DAC_ALARM_TICKS   62
+/* 1.6 MHz timer (exact 80 MHz / 50) / 100 ticks = 16,000.000 Hz exact (zero DMA RAM) */
+#define DAC_TIMER_RES_HZ  1600000
+#define DAC_ALARM_TICKS   100
 #define DAC_SAMPLE_RATE   (DAC_TIMER_RES_HZ / DAC_ALARM_TICKS)
-#define DAC_RING_SIZE     1024
+#define DAC_RING_SIZE     4096
 #define DAC_RING_MASK     (DAC_RING_SIZE - 1)
 
 #define MIC_SAMPLE_RATE   16000
@@ -64,6 +68,7 @@ typedef enum {
     AUDIO_CMD_SFX,
     AUDIO_CMD_TONE,
     AUDIO_CMD_WAV,
+    AUDIO_CMD_URL,
 } audio_cmd_kind_t;
 
 typedef struct {
@@ -71,7 +76,7 @@ typedef struct {
     cyd_sfx_t sfx;
     int freq_hz;
     int duration_ms;
-    char wav_path[96];
+    char wav_path[192];
 } audio_cmd_t;
 
 static QueueHandle_t s_audio_q;
@@ -175,6 +180,16 @@ static dac_stream_t *dac_open(void) {
     gptimer_event_callbacks_t cbs = {
         .on_alarm = dac_timer_cb,
     };
+    /* Pre-fill gentle 0 -> 128 DC ramp (~12 ms) BEFORE starting timer so ring starts primed */
+    uint8_t ramp[192];
+    for (int i = 0; i < (int)sizeof(ramp); i++) {
+        ramp[i] = (uint8_t)((i * 128) / (int)sizeof(ramp));
+    }
+    for (size_t i = 0; i < sizeof(ramp); i++) {
+        st->ring[(st->wpos + i) & DAC_RING_MASK] = ramp[i];
+    }
+    st->wpos += (uint32_t)sizeof(ramp);
+
     if (gptimer_register_event_callbacks(st->timer, &cbs, st) != ESP_OK ||
         gptimer_set_alarm_action(st->timer, &acfg) != ESP_OK ||
         gptimer_enable(st->timer) != ESP_OK ||
@@ -187,12 +202,6 @@ static dac_stream_t *dac_open(void) {
         return NULL;
     }
 
-    /* Gentle 0 -> 128 DC ramp (~12 ms) to eliminate SC8002B turn-on pop */
-    uint8_t ramp[192];
-    for (int i = 0; i < (int)sizeof(ramp); i++) {
-        ramp[i] = (uint8_t)((i * 128) / (int)sizeof(ramp));
-    }
-    dac_write_samples(st, ramp, sizeof(ramp));
     return st;
 }
 
@@ -205,9 +214,9 @@ static void dac_close(dac_stream_t *st) {
     }
     dac_write_samples(st, ramp, sizeof(ramp));
 
-    /* Wait for ring buffer to drain cleanly so the tail of chimes isn't clipped */
+    /* Wait for full 4 KB ring buffer (up to 256 ms) to drain cleanly */
     int wait_ms = 0;
-    while (st->rpos != st->wpos && wait_ms < 200) {
+    while (st->rpos != st->wpos && wait_ms < 400) {
         vTaskDelay(pdMS_TO_TICKS(5));
         wait_ms += 5;
     }
@@ -356,19 +365,30 @@ static void play_wav_sync(const char *rel_path, int vol) {
         return;
     }
 
-    uint8_t in_buf[512];
-    uint8_t out_buf[256];
+    uint8_t *in_buf = malloc(1536);
+    uint8_t out_buf[512];
+    if (!in_buf) {
+        dac_close(st);
+        fclose(f);
+        return;
+    }
     size_t out_pos = 0;
     uint32_t bytes_per_frame = (uint32_t)channels * (bits / 8);
     uint32_t remaining = data_bytes;
     uint32_t accum = 0;
 
     while (remaining >= bytes_per_frame) {
-        size_t want = remaining < sizeof(in_buf) ? remaining : sizeof(in_buf);
+        size_t want = remaining < 1536 ? remaining : 1536;
         want = (want / bytes_per_frame) * bytes_per_frame;
         size_t got = fread(in_buf, 1, want, f);
         if (got < bytes_per_frame) break;
         remaining -= (uint32_t)got;
+
+        /* Fast bit-exact path for native 16 kHz mono 8-bit PCM (zero resampling jitter) */
+        if (channels == 1 && bits == 8 && sample_rate == DAC_SAMPLE_RATE && vol >= 100) {
+            dac_write_samples(st, in_buf, got);
+            continue;
+        }
 
         for (size_t off = 0; off + bytes_per_frame <= got; off += bytes_per_frame) {
             int s8 = 0;
@@ -382,14 +402,22 @@ static void play_wav_sync(const char *rel_path, int vol) {
             if (scaled < 0) scaled = 0;
             if (scaled > 255) scaled = 255;
 
-            /* Integer-ratio resample from WAV sample_rate to DAC_SAMPLE_RATE */
-            accum += DAC_SAMPLE_RATE;
-            while (accum >= sample_rate) {
-                accum -= sample_rate;
+            if (sample_rate == DAC_SAMPLE_RATE) {
                 out_buf[out_pos++] = (uint8_t)scaled;
                 if (out_pos == sizeof(out_buf)) {
                     dac_write_samples(st, out_buf, out_pos);
                     out_pos = 0;
+                }
+            } else {
+                /* Integer-ratio resample from WAV sample_rate to DAC_SAMPLE_RATE */
+                accum += DAC_SAMPLE_RATE;
+                while (accum >= sample_rate) {
+                    accum -= sample_rate;
+                    out_buf[out_pos++] = (uint8_t)scaled;
+                    if (out_pos == sizeof(out_buf)) {
+                        dac_write_samples(st, out_buf, out_pos);
+                        out_pos = 0;
+                    }
                 }
             }
         }
@@ -398,8 +426,145 @@ static void play_wav_sync(const char *rel_path, int vol) {
         dac_write_samples(st, out_buf, out_pos);
     }
 
+    free(in_buf);
     dac_close(st);
     fclose(f);
+}
+
+/* Fast zero-TLS plain LAN HTTP/1.0 WAV fetcher -> /sdcard/cyd/audio/tts.wav -> speaker */
+static void play_url_sync(const char *url, int vol) {
+    if (!url || strncmp(url, "http://", 7) != 0) {
+        ESP_LOGW(TAG, "play_url requires plain LAN http:// URL");
+        return;
+    }
+    const char *p = url + 7;
+    const char *slash = strchr(p, '/');
+    const char *path = slash ? slash : "/";
+    size_t hp_len = slash ? (size_t)(slash - p) : strlen(p);
+    if (hp_len == 0 || hp_len >= 96) return;
+
+    char hostport[96];
+    memcpy(hostport, p, hp_len);
+    hostport[hp_len] = '\0';
+    char *colon = strchr(hostport, ':');
+    const char *port_s = "80";
+    if (colon) {
+        *colon = '\0';
+        if (colon[1]) port_s = colon + 1;
+    }
+
+    char sd_full[128];
+    if (!cyd_sd_safe_path("cyd/audio/tts.wav", sd_full, sizeof(sd_full))) {
+        ESP_LOGW(TAG, "play_url: microSD path error");
+        return;
+    }
+
+    int64_t t0 = esp_timer_get_time();
+    struct addrinfo hints = {0}, *res = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(hostport, port_s, &hints, &res) != 0 || !res) {
+        ESP_LOGW(TAG, "play_url DNS/host failed: %s:%s", hostport, port_s);
+        return;
+    }
+
+    int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (fd < 0) { freeaddrinfo(res); return; }
+
+    struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
+        ESP_LOGW(TAG, "play_url connect failed: %s:%s", hostport, port_s);
+        close(fd);
+        freeaddrinfo(res);
+        return;
+    }
+    freeaddrinfo(res);
+
+    char *buf = malloc(1024);
+    if (!buf) { close(fd); return; }
+
+    int req_len = snprintf(buf, 1024,
+                           "GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n",
+                           path, hostport);
+    if (req_len <= 0 || send(fd, buf, (size_t)req_len, 0) != req_len) {
+        free(buf);
+        close(fd);
+        return;
+    }
+
+    /* Read HTTP response headers up to \r\n\r\n */
+    size_t hdr_len = 0;
+    char *body_start = NULL;
+    while (hdr_len < 1023) {
+        int r = recv(fd, buf + hdr_len, 1023 - hdr_len, 0);
+        if (r <= 0) break;
+        hdr_len += (size_t)r;
+        buf[hdr_len] = '\0';
+        body_start = strstr(buf, "\r\n\r\n");
+        if (body_start) {
+            body_start += 4;
+            break;
+        }
+    }
+
+    int http_code = 0;
+    if (hdr_len >= 12) sscanf(buf, "HTTP/%*s %d", &http_code);
+    if (http_code != 200 || !body_start) {
+        ESP_LOGW(TAG, "play_url HTTP %d from %s", http_code, url);
+        free(buf);
+        close(fd);
+        return;
+    }
+
+    /* Parse optional Content-Length so keep-alive HTTP servers stop cleanly at EOF */
+    size_t content_len = 0;
+    for (char *cl = buf; cl < body_start; cl++) {
+        if (strncasecmp(cl, "content-length:", 15) == 0) {
+            content_len = (size_t)strtoul(cl + 15, NULL, 10);
+            break;
+        }
+    }
+
+    FILE *f = fopen(sd_full, "wb");
+    if (!f) {
+        ESP_LOGW(TAG, "play_url SD open failed: %s", sd_full);
+        free(buf);
+        close(fd);
+        return;
+    }
+
+    size_t total = 0;
+    size_t init_body = hdr_len - (size_t)(body_start - buf);
+    if (init_body > 0) {
+        if (content_len > 0 && init_body > content_len) init_body = content_len;
+        fwrite(body_start, 1, init_body, f);
+        total += init_body;
+    }
+
+    const size_t max_bytes = 1024 * 1024; /* Cap at 1 MB (~64s of 16 kHz 8-bit WAV) */
+    size_t target_cap = (content_len > 0 && content_len < max_bytes) ? content_len : max_bytes;
+    while (total < target_cap) {
+        size_t want = target_cap - total;
+        if (want > 1024) want = 1024;
+        int r = recv(fd, buf, want, 0);
+        if (r <= 0) break;
+        size_t take = (size_t)r;
+        if (fwrite(buf, 1, take, f) != take) break;
+        total += take;
+    }
+
+    fclose(f);
+    free(buf);
+    close(fd);
+
+    int64_t ms = (esp_timer_get_time() - t0) / 1000;
+    ESP_LOGI(TAG, "play_url fetched %u B in %lld ms -> playing", (unsigned)total, (long long)ms);
+    if (total > 44) {
+        play_wav_sync("cyd/audio/tts.wav", vol);
+    }
 }
 
 static void audio_task(void *arg) {
@@ -420,6 +585,8 @@ static void audio_task(void *arg) {
                 }
             } else if (cmd.kind == AUDIO_CMD_WAV) {
                 play_wav_sync(cmd.wav_path, vol);
+            } else if (cmd.kind == AUDIO_CMD_URL) {
+                play_url_sync(cmd.wav_path, vol);
             }
         }
     }
@@ -428,9 +595,9 @@ static void audio_task(void *arg) {
 void cyd_audio_init(void) {
     s_mic_lock = xSemaphoreCreateMutex();
     s_audio_q = xQueueCreate(6, sizeof(audio_cmd_t));
-    xTaskCreate(audio_task, "cyd_audio", 3584, NULL, 3, NULL);
-    ESP_LOGI(TAG, "Audio ready: Speaker=DAC_CH1(GPIO26), INMP441=I2S1(SCK=%d WS=%d SD=%d)",
-             PIN_MIC_SCK, PIN_MIC_WS, PIN_MIC_SD);
+    xTaskCreate(audio_task, "cyd_audio", 4096, NULL, 5, NULL);
+    ESP_LOGI(TAG, "Audio ready: Speaker=DAC_CH1(GPIO26 @ %uHz), INMP441=I2S1(SCK=%d WS=%d SD=%d)",
+             (unsigned)DAC_SAMPLE_RATE, PIN_MIC_SCK, PIN_MIC_WS, PIN_MIC_SD);
 }
 
 void cyd_audio_set_volume(int pct) {
@@ -463,6 +630,13 @@ bool cyd_audio_play_wav(const char *sd_rel_path) {
     if (!s_audio_q || !sd_rel_path || !sd_rel_path[0]) return false;
     audio_cmd_t cmd = { .kind = AUDIO_CMD_WAV };
     strlcpy(cmd.wav_path, sd_rel_path, sizeof(cmd.wav_path));
+    return xQueueSend(s_audio_q, &cmd, pdMS_TO_TICKS(50)) == pdTRUE;
+}
+
+bool cyd_audio_play_url(const char *http_url) {
+    if (!s_audio_q || !http_url || strncmp(http_url, "http://", 7) != 0) return false;
+    audio_cmd_t cmd = { .kind = AUDIO_CMD_URL };
+    strlcpy(cmd.wav_path, http_url, sizeof(cmd.wav_path));
     return xQueueSend(s_audio_q, &cmd, pdMS_TO_TICKS(50)) == pdTRUE;
 }
 

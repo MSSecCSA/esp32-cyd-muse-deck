@@ -37,7 +37,12 @@ This file gives AI coding agents (Antigravity, Claude Code, Codex, Cursor, Copil
 - **MicroSD (VSPI):** `SPI3` (`18/23/19/5`), FAT32 at `/sdcard`. Stores `/sdcard/cyd/{deck.json,avatar.jpg,avatar_rev.txt,poses_rev.txt,poses/*.jpg,images/,audio/,chat_log.txt,sketch.bmp}`.
 - **Rear RGB Halo:** Active-low LEDC (`R=4, G=16, B=17`).
 - **Front LDR:** `GPIO34` (`ADC_ATTEN_DB_0`, LCD bleed-compensated `0..1050 → 100%..0%`).
-- **Speaker (`SPK` 2-pin PH1.25):** Onboard `SC8002B` amp on `DAC_CHAN_1 (GPIO26)` — driven via zero-DMA **`dac_oneshot` + 16 kHz `gptimer` IRAM ISR** with 12 ms DC ramps (avoid `dac_continuous` on ESP-IDF v6.0.3 ESP32; it stalls with `Get available descriptor timeout`).
+- **Speaker (`SPK` 2-pin PH1.25):** Onboard `SC8002B` amp on `DAC_CHAN_1 (GPIO26)` — driven via zero-DMA **`dac_oneshot` + exact `16,000 Hz` `gptimer` (`1.6 MHz / 100`) IRAM ISR** with a temporary `4 KB` (`256 ms`) ring buffer and 12 ms anti-pop DC ramps (avoid `dac_continuous` on ESP-IDF v6.0.3 ESP32; it stalls with `Get available descriptor timeout`).
+- **Spoken TTS & External Physical Button Hooks:**
+  - Reply broadcast: emits `@cyd.reply <text>` on serial + publishes `cyd/<id>/reply` on MQTT when Muse finishes replying.
+  - LAN HTTP WAV playback: `>cyd.play_url=http://...` (or MQTT `cyd/<id>/audio/set`) fetches plain LAN HTTP WAVs straight to `/sdcard/cyd/audio/tts.wav` (~160 KB/s, 0 TLS RAM) and plays immediately.
+  - Remote physical PTT button: `>cyd.ptt=start|stop|toggle` or MQTT `cyd/<id>/ptt/set`.
+  - Recommended 2030 speaker vocal EQ (`ffmpeg -ac 1 -ar 16000 -c:a pcm_u8`): `highpass=f=240,equalizer=f=950:t=q:w=1.1:g=-5,equalizer=f=1800:t=q:w=1.4:g=-2,equalizer=f=3200:t=q:w=1.2:g=5.5,deesser=i=0.45:m=0.5:f=0.5:s=o,equalizer=f=6000:t=q:w=1.5:g=-3,lowpass=f=6200,acompressor=threshold=-16dB:ratio=3:attack=5:release=60:makeup=3.5,alimiter=limit=0.88`.
 - **INMP441 I2S Mic (`I2S_NUM_1`):** `VDD=3.3V (CN1)`, `GND=GND (CN1)`, `SCK=IO27 (CN1)`, `WS=IO22 (CN1)`, `SD=IO35 (P3)`, `L/R=GND (P3)` *(using `P3`'s GND gives clean 1-to-1 wiring with zero Y-splicing!)*. **NEVER wire `IO21` on `P3`** (LCD backlight). Follow PCB silkscreen labels, not pigtail colors (many JST packs have Yellow=`3.3V` and Red=`IO22` on `CN1`!).
 - **Voice Notes (No-PSRAM Safe):** `cyd_audio.c` strips INMP441 startup transient (80 ms) + DC bias (20 Hz HPF) with `+6 dB` (`>> 15`) gain and a soft limiter. `cyd_chat.c` records to `/sdcard/cyd/voice.wav` first (1.5 KB I2S DMA, 0 network RAM), stops the mic to free all I2S DMA, then uploads paced 1 KB base64 chunks so `noise_control.cpp`'s DMA reserve never stalls or drops the Muse WebSocket.
 - **BOOT Button (`GPIO0`):** Tap to confirm Muse pairing; hold 5 s to reset Wi-Fi & pairing.

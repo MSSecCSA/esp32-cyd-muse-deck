@@ -443,7 +443,8 @@ cJSON *cyd_commands_handle(const char *command, cJSON *params,
     if (strcmp(command, "audio.play") == 0) {
         const char *path = cJSON_GetStringValue(cJSON_GetObjectItem(params, "path"));
         if (!path || !path[0]) return err_res("missing_param", "path is required");
-        if (!cyd_audio_play_wav(path)) return err_res("audio_busy", "could not queue wav playback");
+        bool queued = (strncmp(path, "http://", 7) == 0) ? cyd_audio_play_url(path) : cyd_audio_play_wav(path);
+        if (!queued) return err_res("audio_busy", "could not queue wav playback");
         return ok_res(NULL);
     }
 
@@ -623,6 +624,50 @@ bool cyd_console_command(const char *line) {
     if (strcmp(line, "cyd.beep") == 0) {
         cyd_audio_play_sfx(CYD_SFX_ALERT);
         printf("@cyd.beep ok\n");
+        fflush(stdout);
+        return true;
+    }
+    if (strncmp(line, "cyd.wav=", 8) == 0) {
+        bool ok = cyd_audio_play_wav(line + 8);
+        printf("@cyd.wav %s\n", ok ? "ok" : "error");
+        fflush(stdout);
+        return true;
+    }
+    if (strncmp(line, "cyd.play_url=", 13) == 0) {
+        bool ok = cyd_audio_play_url(line + 13);
+        printf("@cyd.play_url %s\n", ok ? "ok" : "error");
+        fflush(stdout);
+        return true;
+    }
+    if (strncmp(line, "cyd.vol=", 8) == 0) {
+        int v = atoi(line + 8);
+        if (v < 0) v = 0;
+        if (v > 100) v = 100;
+        cyd_audio_set_volume(v);
+        cyd_prefs_t pr = *cyd_prefs_get();
+        pr.volume = v;
+        cyd_prefs_save(&pr);
+        printf("@cyd.vol %d\n", v);
+        fflush(stdout);
+        return true;
+    }
+    if (strncmp(line, "cyd.ptt=", 8) == 0) {
+        const char *act = line + 8;
+        bool ok = true;
+        if (strcmp(act, "start") == 0) {
+            cyd_ui_set_tab(CYD_TAB_DECK);
+            ok = cyd_chat_ptt_start();
+        } else if (strcmp(act, "stop") == 0) {
+            cyd_chat_ptt_stop();
+        } else if (strcmp(act, "cancel") == 0) {
+            cyd_chat_ptt_cancel();
+        } else if (strcmp(act, "toggle") == 0) {
+            if (cyd_chat_is_recording()) cyd_chat_ptt_stop();
+            else { cyd_ui_set_tab(CYD_TAB_DECK); ok = cyd_chat_ptt_start(); }
+        } else {
+            ok = false;
+        }
+        printf("@cyd.ptt %s\n", ok ? "ok" : "error");
         fflush(stdout);
         return true;
     }

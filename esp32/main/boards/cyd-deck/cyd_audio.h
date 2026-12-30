@@ -42,6 +42,7 @@ int  cyd_audio_get_volume(void);
 void cyd_audio_play_sfx(cyd_sfx_t sfx);
 bool cyd_audio_play_tone(int freq_hz, int duration_ms);
 bool cyd_audio_play_wav(const char *sd_rel_path);
+bool cyd_audio_play_url(const char *http_url);
 
 /* INMP441 I2S MEMS Microphone on I2S_NUM_1 (SCK=27, WS=22, SD=35).
  * Initializes on demand, reads 16 kHz 16-bit mono PCM. */

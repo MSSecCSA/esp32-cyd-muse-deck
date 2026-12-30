@@ -57,7 +57,7 @@ Built on Meta's open source [`facebookincubator/muse-gadget-sdk`](https://github
 | 🎛️ **4-Tab Touch Command Deck** | **`DECK`** (6 customizable macro tiles + push-to-talk + full-screen reply reader), **`CARD`** (320×240 JPEGs, rich notifications, Pomodoro/Focus Timer, offline SD gallery), **`DRAW`** (touch sketchpad uploaded directly to your Muse VM), and **`SYS`** (telemetry, 3-point touch calibration, clock, RGB/audio tests). |
 | 💾 **USB-Accessible MicroSD Vault** | Supports FAT32 cards up to 512 GB (`LX512` tested) with in-place FAT32 formatting, bidirectional Muse VM file sync, and direct USB file/image pushing via `tools/cyd_cli.py` — **never pull the SD card again**. |
 | 💡 **Smart Lighting & Display Polish** | Flicker-free HUD rail, NVS-persisted `BGR`/`RGB` + rotation + 3-point auto-axis touch calibration, rear RGB mood halo, and LCD edge-bleed-compensated front LDR (`0 dB` ADC curve) for smooth auto-dimming. |
-| 🔊 **Plug-In Speaker & Voice Notes** | Zero-DMA `dac_oneshot` + 16 kHz `gptimer` audio on `SC8002B` (`GPIO26`) for pop-free chimes & SD WAV playback, plus an **INMP441 I2S MEMS mic** (`I2S_NUM_1`) with DC-blocking HPF, soft limiter, and SD-buffered tap-or-hold voice notes up to 20 s (`STOP & SEND`). |
+| 🔊 **Plug-In Speaker, Spoken TTS & Voice Notes** | Zero-DMA `dac_oneshot` + exact `16,000 Hz` `gptimer` (4 KB ring) on `SC8002B` (`GPIO26`) for click-free chimes, SD WAVs, and fast LAN HTTP TTS playback (`play_url` / `cyd/<id>/audio/set`), plus an **INMP441 I2S MEMS mic** with DC-blocking HPF, soft limiter, SD-buffered voice notes (`STOP & SEND`), and remote physical-button `ptt` + `reply` hooks! |
 
 ---
 
@@ -184,6 +184,12 @@ uv run --with pyserial python .\tools\cyd_cli.py mqtt --host 192.168.1.50 --port
 # Push files or convert & display any PNG/JPG over USB (no card removal!)
 uv run --with pyserial python .\tools\cyd_cli.py sd-push my_deck.json cyd/deck.json
 uv run --with pyserial --with pillow python .\tools\cyd_cli.py jpg-push photo.png cyd/images/photo.jpg --show
+
+# Play local SD WAV or fetch & speak a LAN HTTP TTS WAV (e.g. Kokoro / Piper)
+uv run --with pyserial python .\tools\cyd_cli.py wav cyd/audio/tts.wav
+uv run --with pyserial python .\tools\cyd_cli.py play-url http://192.168.1.50:8765/reply.wav
+uv run --with pyserial python .\tools\cyd_cli.py vol 100
+uv run --with pyserial python .\tools\cyd_cli.py ptt toggle
 
 # Diagnostics & self-test
 uv run --with pyserial python .\tools\cyd_cli.py info

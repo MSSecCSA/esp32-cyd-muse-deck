@@ -56,6 +56,7 @@ bool cyd_chat_send_sketch(const char *sd_rel_path, const char *vm_path);
 bool cyd_chat_ptt_start(void);
 void cyd_chat_ptt_stop(void);
 void cyd_chat_ptt_cancel(void);
+bool cyd_chat_is_recording(void);
 
 /* Thread-safe snapshot for the UI renderer. */
 void cyd_chat_get_snapshot(cyd_chat_snapshot_t *out);

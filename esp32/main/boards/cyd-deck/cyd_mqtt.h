@@ -45,6 +45,9 @@ void cyd_mqtt_notify_state_changed(void);
 /* Publish a touch button trigger from CYD Deck (for tiles with prompt "ha:<action>") to cyd/<id>/button. */
 bool cyd_mqtt_publish_button(const char *action);
 
+/* Publish Muse's completed reply text to cyd/<id>/reply (e.g. for LAN Kokoro/Piper TTS). */
+bool cyd_mqtt_publish_reply(const char *text);
+
 void cyd_mqtt_get_status(cyd_mqtt_status_t *out);
 
 #ifdef __cplusplus
