@@ -97,6 +97,7 @@ typedef struct {
     volatile uint32_t rpos;
     volatile uint32_t wpos;
     volatile uint8_t last_sample;
+    bool started;
 } dac_stream_t;
 
 static bool IRAM_ATTR dac_timer_cb(gptimer_handle_t timer,
@@ -136,7 +137,14 @@ static void dac_write_samples(dac_stream_t *st, const uint8_t *data, size_t len)
     }
 }
 
-static dac_stream_t *dac_open(void) {
+static void dac_start_if_needed(dac_stream_t *st) {
+    if (!st || st->started) return;
+    if (gptimer_start(st->timer) == ESP_OK) {
+        st->started = true;
+    }
+}
+
+static dac_stream_t *dac_open_ex(bool auto_start) {
     dac_stream_t *st = calloc(1, sizeof(dac_stream_t));
     if (!st) return NULL;
     st->ring = malloc(DAC_RING_SIZE);
@@ -192,9 +200,8 @@ static dac_stream_t *dac_open(void) {
 
     if (gptimer_register_event_callbacks(st->timer, &cbs, st) != ESP_OK ||
         gptimer_set_alarm_action(st->timer, &acfg) != ESP_OK ||
-        gptimer_enable(st->timer) != ESP_OK ||
-        gptimer_start(st->timer) != ESP_OK) {
-        ESP_LOGE(TAG, "gptimer start failed");
+        gptimer_enable(st->timer) != ESP_OK) {
+        ESP_LOGE(TAG, "gptimer init failed");
         gptimer_del_timer(st->timer);
         dac_oneshot_del_channel(st->dac);
         free(st->ring);
@@ -202,11 +209,19 @@ static dac_stream_t *dac_open(void) {
         return NULL;
     }
 
+    if (auto_start) {
+        dac_start_if_needed(st);
+    }
     return st;
+}
+
+static dac_stream_t *dac_open(void) {
+    return dac_open_ex(true);
 }
 
 static void dac_close(dac_stream_t *st) {
     if (!st) return;
+    dac_start_if_needed(st);
     /* Gentle 128 -> 0 DC ramp (~12 ms) */
     uint8_t ramp[192];
     for (int i = 0; i < (int)sizeof(ramp); i++) {
@@ -214,14 +229,14 @@ static void dac_close(dac_stream_t *st) {
     }
     dac_write_samples(st, ramp, sizeof(ramp));
 
-    /* Wait for full 4 KB ring buffer (up to 256 ms) to drain cleanly */
+    /* Wait for full 8 KB ring buffer (up to 512 ms) to drain cleanly */
     int wait_ms = 0;
-    while (st->rpos != st->wpos && wait_ms < 400) {
+    while (st->rpos != st->wpos && wait_ms < 650) {
         vTaskDelay(pdMS_TO_TICKS(5));
         wait_ms += 5;
     }
 
-    gptimer_stop(st->timer);
+    if (st->started) gptimer_stop(st->timer);
     gptimer_disable(st->timer);
     gptimer_del_timer(st->timer);
     dac_oneshot_output_voltage(st->dac, 0);
@@ -431,9 +446,10 @@ static void play_wav_sync(const char *rel_path, int vol) {
     fclose(f);
 }
 
-/* Fast zero-TLS plain LAN HTTP/1.0 WAV fetcher -> /sdcard/cyd/audio/tts.wav -> speaker */
+/* Real-time zero-SD LAN HTTP/1.0 WAV streaming directly into the 16 kHz DAC ring!
+ * Supports fixed Content-Length WAVs AND live chunkless streaming WAVs (Kokoro/ffmpeg pipes). */
 static void play_url_sync(const char *url, int vol) {
-    if (!url || strncmp(url, "http://", 7) != 0) {
+    if (vol <= 0 || !url || strncmp(url, "http://", 7) != 0) {
         ESP_LOGW(TAG, "play_url requires plain LAN http:// URL");
         return;
     }
@@ -453,12 +469,6 @@ static void play_url_sync(const char *url, int vol) {
         if (colon[1]) port_s = colon + 1;
     }
 
-    char sd_full[128];
-    if (!cyd_sd_safe_path("cyd/audio/tts.wav", sd_full, sizeof(sd_full))) {
-        ESP_LOGW(TAG, "play_url: microSD path error");
-        return;
-    }
-
     int64_t t0 = esp_timer_get_time();
     struct addrinfo hints = {0}, *res = NULL;
     hints.ai_family = AF_INET;
@@ -471,9 +481,13 @@ static void play_url_sync(const char *url, int vol) {
     int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if (fd < 0) { freeaddrinfo(res); return; }
 
-    struct timeval tv = { .tv_sec = 5, .tv_usec = 0 };
+    struct timeval tv = { .tv_sec = 6, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    /* Cap TCP RX window at 4 KB so lwIP doesn't buffer 16 KB of DMA RAM ahead of playback;
+     * 4 KB TCP window + 4 KB DAC ring = 512 ms jitter cushion while keeping ~24 KB DMA free! */
+    int rcvbuf = 4096;
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
 
     if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
         ESP_LOGW(TAG, "play_url connect failed: %s:%s", hostport, port_s);
@@ -483,10 +497,10 @@ static void play_url_sync(const char *url, int vol) {
     }
     freeaddrinfo(res);
 
-    char *buf = malloc(1024);
+    uint8_t *buf = malloc(1024);
     if (!buf) { close(fd); return; }
 
-    int req_len = snprintf(buf, 1024,
+    int req_len = snprintf((char *)buf, 1024,
                            "GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n",
                            path, hostport);
     if (req_len <= 0 || send(fd, buf, (size_t)req_len, 0) != req_len) {
@@ -497,21 +511,21 @@ static void play_url_sync(const char *url, int vol) {
 
     /* Read HTTP response headers up to \r\n\r\n */
     size_t hdr_len = 0;
-    char *body_start = NULL;
+    uint8_t *body_start = NULL;
     while (hdr_len < 1023) {
         int r = recv(fd, buf + hdr_len, 1023 - hdr_len, 0);
         if (r <= 0) break;
         hdr_len += (size_t)r;
         buf[hdr_len] = '\0';
-        body_start = strstr(buf, "\r\n\r\n");
-        if (body_start) {
-            body_start += 4;
+        char *sep = strstr((char *)buf, "\r\n\r\n");
+        if (sep) {
+            body_start = (uint8_t *)(sep + 4);
             break;
         }
     }
 
     int http_code = 0;
-    if (hdr_len >= 12) sscanf(buf, "HTTP/%*s %d", &http_code);
+    if (hdr_len >= 12) sscanf((char *)buf, "HTTP/%*s %d", &http_code);
     if (http_code != 200 || !body_start) {
         ESP_LOGW(TAG, "play_url HTTP %d from %s", http_code, url);
         free(buf);
@@ -519,52 +533,165 @@ static void play_url_sync(const char *url, int vol) {
         return;
     }
 
-    /* Parse optional Content-Length so keep-alive HTTP servers stop cleanly at EOF */
+    /* Parse optional Content-Length (0 means live/indefinite stream until EOF) */
     size_t content_len = 0;
-    for (char *cl = buf; cl < body_start; cl++) {
+    for (char *cl = (char *)buf; cl < (char *)body_start; cl++) {
         if (strncasecmp(cl, "content-length:", 15) == 0) {
             content_len = (size_t)strtoul(cl + 15, NULL, 10);
             break;
         }
     }
 
-    FILE *f = fopen(sd_full, "wb");
-    if (!f) {
-        ESP_LOGW(TAG, "play_url SD open failed: %s", sd_full);
+    /* Shift initial body bytes to start of buf so we can parse the WAV header cleanly */
+    size_t avail = hdr_len - (size_t)(body_start - buf);
+    if (avail > 0) memmove(buf, body_start, avail);
+    size_t http_read = avail;
+
+    /* Ensure at least 44 bytes to parse RIFF/WAVE + fmt + data chunk header */
+    while (avail < 256) {
+        if (content_len > 0 && http_read >= content_len) break;
+        int r = recv(fd, buf + avail, 256 - avail, 0);
+        if (r <= 0) break;
+        avail += (size_t)r;
+        http_read += (size_t)r;
+        /* Stop early once we have RIFF + fmt + data tag */
+        if (avail >= 44 && memcmp(buf, "RIFF", 4) == 0 && memcmp(buf + 36, "data", 4) == 0) break;
+    }
+
+    uint16_t channels = 1;
+    uint32_t sample_rate = DAC_SAMPLE_RATE;
+    uint16_t bits = 8;
+    size_t pcm_off = 0;
+
+    if (avail >= 44 && memcmp(buf, "RIFF", 4) == 0 && memcmp(buf + 8, "WAVE", 4) == 0) {
+        /* Walk RIFF chunks inside initial header bytes to find fmt and data */
+        size_t pos = 12;
+        bool got_fmt = false, got_data = false;
+        while (pos + 8 <= avail) {
+            uint32_t csz = (uint32_t)(buf[pos + 4] | (buf[pos + 5] << 8) |
+                                      (buf[pos + 6] << 16) | (buf[pos + 7] << 24));
+            if (memcmp(buf + pos, "fmt ", 4) == 0 && pos + 8 + 16 <= avail) {
+                channels = (uint16_t)(buf[pos + 10] | (buf[pos + 11] << 8));
+                sample_rate = (uint32_t)(buf[pos + 12] | (buf[pos + 13] << 8) |
+                                         (buf[pos + 14] << 16) | (buf[pos + 15] << 24));
+                bits = (uint16_t)(buf[pos + 22] | (buf[pos + 23] << 8));
+                got_fmt = true;
+            } else if (memcmp(buf + pos, "data", 4) == 0) {
+                pcm_off = pos + 8;
+                got_data = true;
+                break;
+            }
+            if (csz > 1024 || pos + 8 + csz > avail) break;
+            pos += 8 + csz;
+        }
+        if (!got_fmt || !got_data || channels < 1 || channels > 2 ||
+            sample_rate < 4000 || sample_rate > 48000 || (bits != 8 && bits != 16)) {
+            ESP_LOGW(TAG, "play_url unsupported WAV header (ch=%u sr=%lu bits=%u)",
+                     channels, (unsigned long)sample_rate, bits);
+            free(buf);
+            close(fd);
+            return;
+        }
+    } else {
+        ESP_LOGW(TAG, "play_url stream is not RIFF/WAVE");
         free(buf);
         close(fd);
         return;
     }
 
-    size_t total = 0;
-    size_t init_body = hdr_len - (size_t)(body_start - buf);
-    if (init_body > 0) {
-        if (content_len > 0 && init_body > content_len) init_body = content_len;
-        fwrite(body_start, 1, init_body, f);
-        total += init_body;
+    /* Open DAC with deferred start so we pre-fill ~200 ms before starting 16 kHz timer */
+    dac_stream_t *st = dac_open_ex(false);
+    if (!st) {
+        free(buf);
+        close(fd);
+        return;
     }
 
-    const size_t max_bytes = 1024 * 1024; /* Cap at 1 MB (~64s of 16 kHz 8-bit WAV) */
-    size_t target_cap = (content_len > 0 && content_len < max_bytes) ? content_len : max_bytes;
-    while (total < target_cap) {
-        size_t want = target_cap - total;
-        if (want > 1024) want = 1024;
-        int r = recv(fd, buf, want, 0);
+    uint8_t out_buf[256];
+    size_t out_pos = 0;
+    uint32_t bytes_per_frame = (uint32_t)channels * (bits / 8);
+    uint32_t accum = 0;
+    size_t carry = avail - pcm_off;
+    if (carry > 0 && pcm_off > 0) memmove(buf, buf + pcm_off, carry);
+    size_t streamed_bytes = 0;
+    int64_t t_first_audio_ms = -1;
+    const uint32_t prefill_target = 2560; /* ~160 ms jitter cushion before timer starts */
+
+    for (;;) {
+        /* Process any whole PCM frames currently in buf */
+        size_t proc = (carry / bytes_per_frame) * bytes_per_frame;
+        if (proc > 0) {
+            if (channels == 1 && bits == 8 && sample_rate == DAC_SAMPLE_RATE && vol >= 100) {
+                dac_write_samples(st, buf, proc);
+            } else {
+                for (size_t off = 0; off + bytes_per_frame <= proc; off += bytes_per_frame) {
+                    int s8 = (bits == 8)
+                        ? ((int)buf[off] - 128)
+                        : ((int16_t)(buf[off] | (buf[off + 1] << 8)) >> 8);
+                    int scaled = 128 + (s8 * vol) / 100;
+                    if (scaled < 0) scaled = 0;
+                    if (scaled > 255) scaled = 255;
+
+                    if (sample_rate == DAC_SAMPLE_RATE) {
+                        out_buf[out_pos++] = (uint8_t)scaled;
+                        if (out_pos == sizeof(out_buf)) {
+                            dac_write_samples(st, out_buf, out_pos);
+                            out_pos = 0;
+                        }
+                    } else {
+                        accum += DAC_SAMPLE_RATE;
+                        while (accum >= sample_rate) {
+                            accum -= sample_rate;
+                            out_buf[out_pos++] = (uint8_t)scaled;
+                            if (out_pos == sizeof(out_buf)) {
+                                dac_write_samples(st, out_buf, out_pos);
+                                out_pos = 0;
+                            }
+                        }
+                    }
+                }
+                if (out_pos > 0) {
+                    dac_write_samples(st, out_buf, out_pos);
+                    out_pos = 0;
+                }
+            }
+            streamed_bytes += proc;
+            carry -= proc;
+            if (carry > 0) memmove(buf, buf + proc, carry);
+
+            /* Start speaker the moment pre-fill cushion is reached! */
+            if (!st->started && (st->wpos - st->rpos) >= prefill_target) {
+                dac_start_if_needed(st);
+                t_first_audio_ms = (esp_timer_get_time() - t0) / 1000;
+                ESP_LOGI(TAG, "play_url live stream started in %lld ms (%uHz %ub %uch)",
+                         (long long)t_first_audio_ms, (unsigned)sample_rate, bits, channels);
+            }
+        }
+
+        if (content_len > 0 && http_read >= content_len) break;
+
+        size_t space = 1024 - carry;
+        if (content_len > 0 && (content_len - http_read) < space) {
+            space = content_len - http_read;
+        }
+        int r = recv(fd, buf + carry, space, 0);
         if (r <= 0) break;
-        size_t take = (size_t)r;
-        if (fwrite(buf, 1, take, f) != take) break;
-        total += take;
+        carry += (size_t)r;
+        http_read += (size_t)r;
     }
 
-    fclose(f);
+    if (!st->started && streamed_bytes > 0) {
+        dac_start_if_needed(st);
+        t_first_audio_ms = (esp_timer_get_time() - t0) / 1000;
+    }
+
+    dac_close(st);
     free(buf);
     close(fd);
 
-    int64_t ms = (esp_timer_get_time() - t0) / 1000;
-    ESP_LOGI(TAG, "play_url fetched %u B in %lld ms -> playing", (unsigned)total, (long long)ms);
-    if (total > 44) {
-        play_wav_sync("cyd/audio/tts.wav", vol);
-    }
+    int64_t total_ms = (esp_timer_get_time() - t0) / 1000;
+    ESP_LOGI(TAG, "play_url streamed %u B directly (first_audio=%lld ms, total=%lld ms)",
+             (unsigned)streamed_bytes, (long long)t_first_audio_ms, (long long)total_ms);
 }
 
 static void audio_task(void *arg) {

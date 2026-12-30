@@ -46,6 +46,7 @@ ADDED DERIVATIVE WORK FILES
   - esp32/devices/guides/cyd-deck.md
   - esp32/devices/sdkconfig.esp32-cyd-deck
   - esp32/main/boards/cyd-deck/*
+  - tools/cyd_announcer.py
   - tools/cyd_cli.py
   - tools/setup_cyd.py
   - tools/build_and_flash.ps1
