@@ -18,10 +18,12 @@
 /*
  * CYD Audio Subsystem:
  *  - Speaker Output: ESP32 internal DAC CH1 (GPIO26 -> onboard SC8002B amp)
- *    via dac_continuous (enabled on demand so zero idle hiss & zero idle DMA RAM).
+ *    driven via dac_oneshot + 16 kHz hardware gptimer IRAM ISR + 1 KB ring buffer.
+ *    Uses 0 bytes of DMA RAM, never touches GPIO25 (XPT2046 touch CLK) or I2S0,
+ *    and is enabled strictly on demand (zero idle hiss, zero idle RAM).
  *  - Microphone Input: External INMP441 I2S MEMS Mic on I2S_NUM_1
  *    (SCK=GPIO27 [CN1], WS=GPIO22 [CN1], SD=GPIO35 [P3], L/R=GND).
- *    Completely independent of I2S0 / DAC speaker.
+ *    Completely independent of DAC speaker.
  */
 
 #include "cyd_audio.h"
@@ -32,19 +34,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "driver/dac_continuous.h"
+#include "driver/dac_oneshot.h"
 #include "driver/gpio.h"
+#include "driver/gptimer.h"
 #include "driver/i2s_std.h"
-#include "esp_heap_caps.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/dac_ll.h"
 
 static const char *TAG = "cyd.audio";
 
-#define DAC_SAMPLE_RATE   22050
+/* 1 MHz timer / 62 ticks = 16,129 Hz exact sample rate (zero DMA RAM) */
+#define DAC_TIMER_RES_HZ  1000000
+#define DAC_ALARM_TICKS   62
+#define DAC_SAMPLE_RATE   (DAC_TIMER_RES_HZ / DAC_ALARM_TICKS)
+#define DAC_RING_SIZE     1024
+#define DAC_RING_MASK     (DAC_RING_SIZE - 1)
+
 #define MIC_SAMPLE_RATE   16000
 #define PIN_MIC_SCK       27
 #define PIN_MIC_WS        22
@@ -71,49 +81,153 @@ static SemaphoreHandle_t s_mic_lock;
 static i2s_chan_handle_t s_mic_rx;
 static bool s_mic_active;
 
-/* ---- Speaker (DAC CH1 = GPIO26) ---- */
+/* ---- Speaker (DAC CH1 = GPIO26 via dac_oneshot + gptimer ISR) ---- */
 
-static dac_continuous_handle_t dac_open(void) {
-    /* Guard DMA headroom so audio chimes never starve TLS handshakes or SD SPI */
-    if (heap_caps_get_free_size(MALLOC_CAP_DMA) < 14336) return NULL;
-    dac_continuous_config_t cfg = {
-        .chan_mask = DAC_CHANNEL_MASK_CH1, /* GPIO26! (CH0 is GPIO25 touch CLK) */
-        .desc_num = 2,
-        .buf_size = 512,
-        .freq_hz = DAC_SAMPLE_RATE,
-        .offset = 0,
-        .clk_src = DAC_DIGI_CLK_SRC_APLL,
-        .chan_mode = DAC_CHANNEL_MODE_SIMUL,
-    };
-    dac_continuous_handle_t h = NULL;
-    if (dac_continuous_new_channels(&cfg, &h) != ESP_OK) return NULL;
-    if (dac_continuous_enable(h) != ESP_OK) {
-        dac_continuous_del_channels(h);
+typedef struct {
+    dac_oneshot_handle_t dac;
+    gptimer_handle_t timer;
+    uint8_t *ring;
+    volatile uint32_t rpos;
+    volatile uint32_t wpos;
+    volatile uint8_t last_sample;
+} dac_stream_t;
+
+static bool IRAM_ATTR dac_timer_cb(gptimer_handle_t timer,
+                                   const gptimer_alarm_event_data_t *edata,
+                                   void *user_ctx) {
+    (void)timer;
+    (void)edata;
+    dac_stream_t *st = (dac_stream_t *)user_ctx;
+    uint32_t r = st->rpos;
+    if (r != st->wpos) {
+        uint8_t v = st->ring[r & DAC_RING_MASK];
+        st->rpos = r + 1;
+        st->last_sample = v;
+        dac_ll_update_output_value(DAC_CHAN_1, v);
+    }
+    return false;
+}
+
+static void dac_write_samples(dac_stream_t *st, const uint8_t *data, size_t len) {
+    if (!st || !data || len == 0) return;
+    size_t off = 0;
+    while (off < len) {
+        uint32_t used = st->wpos - st->rpos;
+        uint32_t space = (used < DAC_RING_SIZE) ? (DAC_RING_SIZE - used) : 0;
+        if (space == 0) {
+            vTaskDelay(1);
+            continue;
+        }
+        size_t chunk = len - off;
+        if (chunk > space) chunk = space;
+        uint32_t w = st->wpos;
+        for (size_t i = 0; i < chunk; i++) {
+            st->ring[(w + i) & DAC_RING_MASK] = data[off + i];
+        }
+        st->wpos = w + (uint32_t)chunk;
+        off += chunk;
+    }
+}
+
+static dac_stream_t *dac_open(void) {
+    dac_stream_t *st = calloc(1, sizeof(dac_stream_t));
+    if (!st) return NULL;
+    st->ring = malloc(DAC_RING_SIZE);
+    if (!st->ring) {
+        free(st);
         return NULL;
     }
-    return h;
+
+    dac_oneshot_config_t dac_cfg = {
+        .chan_id = DAC_CHAN_1, /* GPIO26! (CH0 is GPIO25 touch CLK) */
+    };
+    esp_err_t err = dac_oneshot_new_channel(&dac_cfg, &st->dac);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "dac_oneshot_new_channel(CH1) failed: %s", esp_err_to_name(err));
+        free(st->ring);
+        free(st);
+        return NULL;
+    }
+    dac_oneshot_output_voltage(st->dac, 0);
+    st->last_sample = 0;
+
+    gptimer_config_t tcfg = {
+        .clk_src = GPTIMER_CLK_SRC_DEFAULT,
+        .direction = GPTIMER_COUNT_UP,
+        .resolution_hz = DAC_TIMER_RES_HZ,
+    };
+    err = gptimer_new_timer(&tcfg, &st->timer);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "gptimer_new_timer failed: %s", esp_err_to_name(err));
+        dac_oneshot_del_channel(st->dac);
+        free(st->ring);
+        free(st);
+        return NULL;
+    }
+
+    gptimer_alarm_config_t acfg = {
+        .alarm_count = DAC_ALARM_TICKS,
+        .reload_count = 0,
+        .flags.auto_reload_on_alarm = true,
+    };
+    gptimer_event_callbacks_t cbs = {
+        .on_alarm = dac_timer_cb,
+    };
+    if (gptimer_register_event_callbacks(st->timer, &cbs, st) != ESP_OK ||
+        gptimer_set_alarm_action(st->timer, &acfg) != ESP_OK ||
+        gptimer_enable(st->timer) != ESP_OK ||
+        gptimer_start(st->timer) != ESP_OK) {
+        ESP_LOGE(TAG, "gptimer start failed");
+        gptimer_del_timer(st->timer);
+        dac_oneshot_del_channel(st->dac);
+        free(st->ring);
+        free(st);
+        return NULL;
+    }
+
+    /* Gentle 0 -> 128 DC ramp (~12 ms) to eliminate SC8002B turn-on pop */
+    uint8_t ramp[192];
+    for (int i = 0; i < (int)sizeof(ramp); i++) {
+        ramp[i] = (uint8_t)((i * 128) / (int)sizeof(ramp));
+    }
+    dac_write_samples(st, ramp, sizeof(ramp));
+    return st;
 }
 
-static void dac_close(dac_continuous_handle_t h) {
-    if (!h) return;
-    /* Ramp gently to mid-scale silence before disabling to minimize pop */
-    uint8_t silence[128];
-    memset(silence, 128, sizeof(silence));
-    size_t loaded = 0;
-    dac_continuous_write(h, silence, sizeof(silence), &loaded, 200);
-    dac_continuous_disable(h);
-    dac_continuous_del_channels(h);
+static void dac_close(dac_stream_t *st) {
+    if (!st) return;
+    /* Gentle 128 -> 0 DC ramp (~12 ms) */
+    uint8_t ramp[192];
+    for (int i = 0; i < (int)sizeof(ramp); i++) {
+        ramp[i] = (uint8_t)(((int)sizeof(ramp) - 1 - i) * 128 / (int)sizeof(ramp));
+    }
+    dac_write_samples(st, ramp, sizeof(ramp));
+
+    /* Wait for ring buffer to drain cleanly so the tail of chimes isn't clipped */
+    int wait_ms = 0;
+    while (st->rpos != st->wpos && wait_ms < 200) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+        wait_ms += 5;
+    }
+
+    gptimer_stop(st->timer);
+    gptimer_disable(st->timer);
+    gptimer_del_timer(st->timer);
+    dac_oneshot_output_voltage(st->dac, 0);
+    dac_oneshot_del_channel(st->dac);
+    free(st->ring);
+    free(st);
 }
 
-static void play_sine_segment(dac_continuous_handle_t h, int freq_hz, int ms, int vol_pct) {
-    if (!h || ms <= 0 || vol_pct <= 0) return;
+static void play_sine_segment(dac_stream_t *st, int freq_hz, int ms, int vol_pct) {
+    if (!st || ms <= 0 || vol_pct <= 0) return;
     if (freq_hz < 80) freq_hz = 80;
-    if (freq_hz > 8000) freq_hz = 8000;
+    if (freq_hz > 6500) freq_hz = 6500;
     if (ms > 5000) ms = 5000;
 
-    uint8_t buf[512];
+    uint8_t buf[256];
     int total = (DAC_SAMPLE_RATE * ms) / 1000;
-    float amp = 110.0f * ((float)vol_pct / 100.0f);
+    float amp = 115.0f * ((float)vol_pct / 100.0f);
     float step = 6.2831853f * (float)freq_hz / (float)DAC_SAMPLE_RATE;
     float phase = 0.0f;
     int fade = DAC_SAMPLE_RATE / 120; /* ~8 ms soft attack/release */
@@ -136,47 +250,58 @@ static void play_sine_segment(dac_continuous_handle_t h, int freq_hz, int ms, in
             phase += step;
             if (phase >= 6.2831853f) phase -= 6.2831853f;
         }
-        size_t loaded = 0;
-        dac_continuous_write(h, buf, (size_t)n, &loaded, 500);
+        dac_write_samples(st, buf, (size_t)n);
         done += n;
+    }
+}
+
+static void play_silence_ms(dac_stream_t *st, int ms) {
+    if (!st || ms <= 0) return;
+    uint8_t mid[128];
+    memset(mid, 128, sizeof(mid));
+    int total = (DAC_SAMPLE_RATE * ms) / 1000;
+    while (total > 0) {
+        int n = total > (int)sizeof(mid) ? (int)sizeof(mid) : total;
+        dac_write_samples(st, mid, (size_t)n);
+        total -= n;
     }
 }
 
 static void play_sfx_sync(cyd_sfx_t sfx, int vol) {
     if (vol <= 0) return;
-    dac_continuous_handle_t h = dac_open();
-    if (!h) return;
+    dac_stream_t *st = dac_open();
+    if (!st) return;
     switch (sfx) {
     case CYD_SFX_TAP:
-        play_sine_segment(h, 1400, 22, vol / 2);
+        play_sine_segment(st, 1400, 22, vol / 2);
         break;
     case CYD_SFX_SEND:
-        play_sine_segment(h, 660, 55, vol);
-        play_sine_segment(h, 880, 75, vol);
+        play_sine_segment(st, 660, 55, vol);
+        play_sine_segment(st, 880, 75, vol);
         break;
     case CYD_SFX_REPLY:
-        play_sine_segment(h, 587, 65, vol);
-        play_sine_segment(h, 880, 95, vol);
+        play_sine_segment(st, 587, 65, vol);
+        play_sine_segment(st, 880, 95, vol);
         break;
     case CYD_SFX_ALERT:
-        play_sine_segment(h, 880, 90, vol);
-        play_sine_segment(h, 1175, 110, vol);
-        play_sine_segment(h, 880, 90, vol);
+        play_sine_segment(st, 880, 90, vol);
+        play_sine_segment(st, 1175, 110, vol);
+        play_sine_segment(st, 880, 90, vol);
         break;
     case CYD_SFX_TIMER_DONE:
         for (int i = 0; i < 3; i++) {
-            play_sine_segment(h, 1046, 110, vol);
-            play_sine_segment(h, 1318, 130, vol);
-            play_sine_segment(h, 1568, 170, vol);
-            vTaskDelay(pdMS_TO_TICKS(120));
+            play_sine_segment(st, 1046, 110, vol);
+            play_sine_segment(st, 1318, 130, vol);
+            play_sine_segment(st, 1568, 170, vol);
+            play_silence_ms(st, 120);
         }
         break;
     case CYD_SFX_ERROR:
-        play_sine_segment(h, 330, 110, vol);
-        play_sine_segment(h, 247, 160, vol);
+        play_sine_segment(st, 330, 110, vol);
+        play_sine_segment(st, 247, 160, vol);
         break;
     }
-    dac_close(h);
+    dac_close(st);
 }
 
 static void play_wav_sync(const char *rel_path, int vol) {
@@ -223,14 +348,14 @@ static void play_wav_sync(const char *rel_path, int vol) {
         return;
     }
 
-    dac_continuous_handle_t h = dac_open();
-    if (!h) {
+    dac_stream_t *st = dac_open();
+    if (!st) {
         fclose(f);
         return;
     }
 
     uint8_t in_buf[512];
-    uint8_t out_buf[512];
+    uint8_t out_buf[256];
     size_t out_pos = 0;
     uint32_t bytes_per_frame = (uint32_t)channels * (bits / 8);
     uint32_t remaining = data_bytes;
@@ -261,19 +386,17 @@ static void play_wav_sync(const char *rel_path, int vol) {
                 accum -= sample_rate;
                 out_buf[out_pos++] = (uint8_t)scaled;
                 if (out_pos == sizeof(out_buf)) {
-                    size_t loaded = 0;
-                    dac_continuous_write(h, out_buf, out_pos, &loaded, 500);
+                    dac_write_samples(st, out_buf, out_pos);
                     out_pos = 0;
                 }
             }
         }
     }
     if (out_pos > 0) {
-        size_t loaded = 0;
-        dac_continuous_write(h, out_buf, out_pos, &loaded, 500);
+        dac_write_samples(st, out_buf, out_pos);
     }
 
-    dac_close(h);
+    dac_close(st);
     fclose(f);
 }
 
@@ -287,10 +410,10 @@ static void audio_task(void *arg) {
                 play_sfx_sync(cmd.sfx, vol);
             } else if (cmd.kind == AUDIO_CMD_TONE) {
                 if (vol > 0) {
-                    dac_continuous_handle_t h = dac_open();
-                    if (h) {
-                        play_sine_segment(h, cmd.freq_hz, cmd.duration_ms, vol);
-                        dac_close(h);
+                    dac_stream_t *st = dac_open();
+                    if (st) {
+                        play_sine_segment(st, cmd.freq_hz, cmd.duration_ms, vol);
+                        dac_close(st);
                     }
                 }
             } else if (cmd.kind == AUDIO_CMD_WAV) {

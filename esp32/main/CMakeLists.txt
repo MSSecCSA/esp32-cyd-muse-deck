@@ -199,7 +199,7 @@ if(IDF_TARGET STREQUAL "esp32p4")
     list(APPEND GADGET_REQUIRES esp_driver_jpeg)
 endif()
 if(IDF_TARGET STREQUAL "esp32")
-    list(APPEND GADGET_REQUIRES esp_driver_dac esp_driver_sdspi sdmmc fatfs)
+    list(APPEND GADGET_REQUIRES esp_driver_dac esp_driver_gptimer esp_driver_sdspi sdmmc fatfs)
 endif()
 
 if(CONFIG_HOMEHUB_LED_BACKEND_DEVKIT_GPIO27 OR CONFIG_HOMEHUB_LED_BACKEND_VOICE_RING OR CONFIG_HOMEHUB_LED_BACKEND_RESPEAKER_LITE)
