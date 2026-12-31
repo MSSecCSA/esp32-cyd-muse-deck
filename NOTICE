@@ -48,6 +48,8 @@ ADDED DERIVATIVE WORK FILES
   - esp32/main/boards/cyd-deck/*
   - tools/cyd_announcer.py
   - tools/cyd_cli.py
+  - tools/run_announcer_hidden.ps1
+  - tools/run_announcer_silent.vbs
   - tools/setup_cyd.py
   - tools/build_and_flash.ps1
   - tools/flash.ps1
