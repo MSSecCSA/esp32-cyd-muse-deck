@@ -49,6 +49,7 @@
 #include "hal/dac_ll.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
+#include <fcntl.h>
 
 static const char *TAG = "cyd.audio";
 
@@ -94,6 +95,8 @@ typedef struct {
     dac_oneshot_handle_t dac;
     gptimer_handle_t timer;
     uint8_t *ring;
+    uint32_t ring_mask;
+    uint32_t ring_size;
     volatile uint32_t rpos;
     volatile uint32_t wpos;
     volatile uint8_t last_sample;
@@ -108,7 +111,7 @@ static bool IRAM_ATTR dac_timer_cb(gptimer_handle_t timer,
     dac_stream_t *st = (dac_stream_t *)user_ctx;
     uint32_t r = st->rpos;
     if (r != st->wpos) {
-        uint8_t v = st->ring[r & DAC_RING_MASK];
+        uint8_t v = st->ring[r & st->ring_mask];
         st->rpos = r + 1;
         st->last_sample = v;
         dac_ll_update_output_value(DAC_CHAN_1, v);
@@ -121,7 +124,7 @@ static void dac_write_samples(dac_stream_t *st, const uint8_t *data, size_t len)
     size_t off = 0;
     while (off < len) {
         uint32_t used = st->wpos - st->rpos;
-        uint32_t space = (used < DAC_RING_SIZE) ? (DAC_RING_SIZE - used) : 0;
+        uint32_t space = (used < st->ring_size) ? (st->ring_size - used) : 0;
         if (space == 0) {
             vTaskDelay(1);
             continue;
@@ -130,7 +133,7 @@ static void dac_write_samples(dac_stream_t *st, const uint8_t *data, size_t len)
         if (chunk > space) chunk = space;
         uint32_t w = st->wpos;
         for (size_t i = 0; i < chunk; i++) {
-            st->ring[(w + i) & DAC_RING_MASK] = data[off + i];
+            st->ring[(w + i) & st->ring_mask] = data[off + i];
         }
         st->wpos = w + (uint32_t)chunk;
         off += chunk;
@@ -147,11 +150,19 @@ static void dac_start_if_needed(dac_stream_t *st) {
 static dac_stream_t *dac_open_ex(bool auto_start) {
     dac_stream_t *st = calloc(1, sizeof(dac_stream_t));
     if (!st) return NULL;
-    st->ring = malloc(DAC_RING_SIZE);
+    st->ring_size = DAC_RING_SIZE;
+    st->ring = malloc(st->ring_size);
     if (!st->ring) {
+        /* Fallback to 2 KB ring if contiguous heap is temporarily tight */
+        st->ring_size = 2048;
+        st->ring = malloc(st->ring_size);
+    }
+    if (!st->ring) {
+        ESP_LOGW(TAG, "dac_open OOM for ring buffer");
         free(st);
         return NULL;
     }
+    st->ring_mask = st->ring_size - 1;
 
     dac_oneshot_config_t dac_cfg = {
         .chan_id = DAC_CHAN_1, /* GPIO26! (CH0 is GPIO25 touch CLK) */
@@ -194,7 +205,7 @@ static dac_stream_t *dac_open_ex(bool auto_start) {
         ramp[i] = (uint8_t)((i * 128) / (int)sizeof(ramp));
     }
     for (size_t i = 0; i < sizeof(ramp); i++) {
-        st->ring[(st->wpos + i) & DAC_RING_MASK] = ramp[i];
+        st->ring[(st->wpos + i) & st->ring_mask] = ramp[i];
     }
     st->wpos += (uint32_t)sizeof(ramp);
 
@@ -489,13 +500,31 @@ static void play_url_sync(const char *url, int vol) {
     int rcvbuf = 4096;
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
 
-    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
-        ESP_LOGW(TAG, "play_url connect failed: %s:%s", hostport, port_s);
+    /* Non-blocking connect with strict 3s timeout (lwIP ignores SO_SNDTIMEO during connect) */
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    int cr = connect(fd, res->ai_addr, res->ai_addrlen);
+    bool conn_ok = (cr == 0);
+    if (cr < 0 && errno == EINPROGRESS) {
+        fd_set wfds;
+        FD_ZERO(&wfds);
+        FD_SET(fd, &wfds);
+        struct timeval ctv = { .tv_sec = 3, .tv_usec = 0 };
+        if (select(fd + 1, NULL, &wfds, NULL, &ctv) > 0) {
+            int so_err = 0;
+            socklen_t slen = sizeof(so_err);
+            if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) == 0 && so_err == 0) {
+                conn_ok = true;
+            }
+        }
+    }
+    fcntl(fd, F_SETFL, flags);
+    freeaddrinfo(res);
+    if (!conn_ok) {
+        ESP_LOGW(TAG, "play_url connect failed/timeout: %s:%s", hostport, port_s);
         close(fd);
-        freeaddrinfo(res);
         return;
     }
-    freeaddrinfo(res);
 
     uint8_t *buf = malloc(1024);
     if (!buf) { close(fd); return; }
@@ -615,7 +644,7 @@ static void play_url_sync(const char *url, int vol) {
     if (carry > 0 && pcm_off > 0) memmove(buf, buf + pcm_off, carry);
     size_t streamed_bytes = 0;
     int64_t t_first_audio_ms = -1;
-    const uint32_t prefill_target = 2560; /* ~160 ms jitter cushion before timer starts */
+    const uint32_t prefill_target = (st->ring_size >= 4096) ? 2560 : 1280; /* ~160 ms (or 80 ms fallback) */
 
     for (;;) {
         /* Process any whole PCM frames currently in buf */

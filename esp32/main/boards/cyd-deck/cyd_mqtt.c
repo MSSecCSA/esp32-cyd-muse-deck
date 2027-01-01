@@ -40,6 +40,7 @@
 #include "cyd_prefs.h"
 #include "cyd_ui.h"
 #include "cJSON.h"
+#include "noise_control.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -716,12 +717,26 @@ static void mqtt_task(void *arg) {
 
         int64_t last_ping = esp_timer_get_time();
         int64_t last_telem = last_ping;
+        int64_t ws_down_since = 0;
         cyd_ldr_reading_t ldr0;
         cyd_hw_read_ldr(&ldr0);
         last_ldr_pub = ldr0.light_pct;
         s_state_dirty = false;
 
         while (!s_reload_req) {
+            /* If Muse WebSocket stays down >10s (e.g. 24h VM token refresh TLS handshake),
+             * yield MQTT's socket + ~3KB buffers briefly so mbedTLS always has contiguous DMA! */
+            int64_t now_chk = esp_timer_get_time();
+            if (!noise_ctrl_is_connected()) {
+                if (ws_down_since == 0) ws_down_since = now_chk;
+                else if ((now_chk - ws_down_since) >= 10000000LL) {
+                    ESP_LOGI(TAG, "Yielding MQTT briefly so Muse TLS refresh has max DMA headroom");
+                    break;
+                }
+            } else {
+                ws_down_since = 0;
+            }
+
             int prc = mqtt_poll_rx(fd);
             if (prc < 0) break;
 
@@ -775,7 +790,23 @@ static void mqtt_task(void *arg) {
         s_connected = false;
         close(fd);
         ESP_LOGW(TAG, "MQTT disconnected from %s:%u", host, (unsigned)port);
-        if (!s_reload_req) vTaskDelay(pdMS_TO_TICKS(5000));
+        if (!s_reload_req) {
+            /* Wait up to 25s for Muse WS reconnect (freeing buffers while waiting!) */
+            if (!noise_ctrl_is_connected()) {
+                free(s_tx); s_tx = NULL;
+                free(s_rx); s_rx = NULL;
+                free(s_json_buf); s_json_buf = NULL;
+                for (int i = 0; i < 50 && !s_reload_req && !noise_ctrl_is_connected(); i++) {
+                    vTaskDelay(pdMS_TO_TICKS(500));
+                }
+                s_tx = malloc(MQTT_TX_CAP);
+                s_rx = malloc(MQTT_RX_CAP);
+                s_json_buf = malloc(MQTT_JSON_CAP);
+                if (!s_tx || !s_rx || !s_json_buf) break;
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(5000));
+            }
+        }
     }
 
     free(s_tx); s_tx = NULL;

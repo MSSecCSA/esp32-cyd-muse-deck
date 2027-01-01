@@ -189,10 +189,19 @@ def fetch_weather(zip_code: str) -> dict | None:
     }
 
 
+def clean_speech_text(s: str) -> str:
+    return (
+        " ".join(s.split())
+        .replace("\u2019", "'").replace("\u2018", "'")
+        .replace("\u201c", '"').replace("\u201d", '"')
+        .replace("\u2014", ", ").replace("\u2013", " to ")
+    )
+
+
 def fetch_fun_fact() -> str:
     d = http_get_json("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en")
     if isinstance(d, dict) and d.get("text"):
-        txt = " ".join(str(d["text"]).split())
+        txt = clean_speech_text(str(d["text"]))
         if len(txt) <= 200:
             return f"Quick fun fact: {txt}"
     return f"Quick fun fact: {random.choice(FALLBACK_FACTS)}"
@@ -201,7 +210,7 @@ def fetch_fun_fact() -> str:
 def fetch_dad_joke() -> str:
     d = http_get_json("https://icanhazdadjoke.com/")
     if isinstance(d, dict) and d.get("joke"):
-        txt = " ".join(str(d["joke"]).split())
+        txt = clean_speech_text(str(d["joke"]))
         if len(txt) <= 190:
             return f"Here is a quick dad joke: {txt}"
     return f"Here is a quick dad joke: {random.choice(FALLBACK_JOKES)}"
@@ -432,11 +441,23 @@ def stream_to_cyd(
                     proc.wait()
                     stream_done.set()
 
-        httpd = http.server.HTTPServer(("0.0.0.0", http_port), LiveWavHandler)
-        srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        class EphemeralHTTPServer(http.server.ThreadingHTTPServer):
+            allow_reuse_address = False
+            daemon_threads = True
+
+        httpd = EphemeralHTTPServer(("0.0.0.0", http_port), LiveWavHandler)
+        actual_port = httpd.server_address[1]
+
+        def _serve() -> None:
+            try:
+                httpd.serve_forever(poll_interval=0.2)
+            except (OSError, ValueError):
+                pass
+
+        srv_thread = threading.Thread(target=_serve, daemon=True)
         srv_thread.start()
 
-        url = f"http://{lan_ip}:{http_port}/announce.wav"
+        url = f"http://{lan_ip}:{actual_port}/announce.wav"
         print(f"[LAN] Streaming live at {url}")
 
         try:
@@ -446,8 +467,8 @@ def stream_to_cyd(
                     cyd_cli.send_cmd(ser, f"cyd.notify={card_title} - {card_body}", timeout_s=2.0)
                 resp = cyd_cli.send_cmd(ser, f"cyd.play_url={url}", timeout_s=3.0)
                 print("[CYD]", resp[0] if resp else "(no ack)")
-                if not stream_started.wait(timeout=8.0):
-                    print("WARN: CYD did not connect to LAN HTTP stream within 8s", file=sys.stderr)
+                if not stream_started.wait(timeout=12.0):
+                    print("WARN: CYD did not connect to LAN HTTP stream within 12s", file=sys.stderr)
                     return False
                 stream_done.wait(timeout=45.0)
                 print("[LAN] Stream completed cleanly!")
@@ -465,7 +486,7 @@ def main() -> int:
     ap.add_argument("--zip", default="41007", help="US ZIP code for live weather (default: 41007)")
     ap.add_argument("--port", default="COM3", help="CYD USB serial port (default: COM3)")
     ap.add_argument("--cyd-ip", default="192.168.50.128", help="CYD LAN IP (used to pick host NIC)")
-    ap.add_argument("--http-port", type=int, default=18770, help="Temporary LAN HTTP port (default: 18770)")
+    ap.add_argument("--http-port", type=int, default=0, help="Temporary LAN HTTP port (default: 0 = auto free ephemeral port)")
     ap.add_argument("--voice", default="en-US-AvaNeural", help="TTS voice (default: en-US-AvaNeural)")
     ap.add_argument("--rate", default="-7%", help="edge-tts speaking rate (default: -7%%)")
     ap.add_argument("--kokoro-url", default=None, help="Optional Kokoro OpenAI-compatible /v1/audio/speech URL")
